@@ -99,7 +99,7 @@ function user_avatar_url(?array $u): string {
         return '';
     }
 
-    $imagePath = __DIR__ . '/../assets/uploads/profile/' . $file;
+    $imagePath = __DIR__ . '/../public/assets/uploads/profile/' . $file;
 
     if (!is_file($imagePath)) {
         return '';

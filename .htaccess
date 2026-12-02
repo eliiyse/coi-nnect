@@ -1,0 +1,23 @@
+# Root .htaccess - for hosts where the project folder itself is the web folder (XAMPP htdocs, shared hosting).
+# 1) Forward every request to public/, so src/, config/, database/, storage/, scripts/, tests/ and docs/ are never reachable.
+# 2) Never serve configuration, database dumps, keys, logs or documentation, even if this file is bypassed.
+# If your server lets you set the DocumentRoot, point it at public/ and this file is no longer needed.
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteRule ^$ public/ [L]
+RewriteCond %{REQUEST_URI} !/public/ [NC]
+RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+
+<IfModule mod_authz_core.c>
+<FilesMatch "^(\.env.*|\.git.*|composer\.(json|lock)|.*\.(sql|md|log|key|bak))$">
+Require all denied
+</FilesMatch>
+</IfModule>
+<IfModule !mod_authz_core.c>
+<FilesMatch "^(\.env.*|\.git.*|composer\.(json|lock)|.*\.(sql|md|log|key|bak))$">
+Deny from all
+</FilesMatch>
+</IfModule>

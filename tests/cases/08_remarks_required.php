@@ -27,8 +27,8 @@ return [
         ok(str_contains($c, 'remarks_problem('));
         ok(str_contains($c, 'decision_remarks=?'));
         ok(preg_match('/name="decision_remarks"[^>]*\brequired\b/', $c) === 1);
-        $m = file_get_contents(ROOT . '/database/migrations/002_decision_remarks.sql');
-        ok(str_contains($m, 'template_versions') && str_contains($m, 'decision_remarks'));
+        $m = file_get_contents(ROOT . '/database/coi_nnect.sql');
+        ok(str_contains($m, 'decision_remarks'), 'decision_remarks column missing from the database dump');
     },
     'attendance correction requests keep requiring a reason' => function () {
         $c = file_get_contents(ROOT . '/public/attendance/history.php');

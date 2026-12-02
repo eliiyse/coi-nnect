@@ -1,11 +1,13 @@
 <?php
 require_once __DIR__ . '/app.php';
 
-define('DB_HOST', env('DB_HOST', 'sql302.infinityfree.com'));
+/* Credentials come from .env (or real environment variables). The fallbacks below are
+   local-development defaults only - never put real hosting credentials here. */
+define('DB_HOST', env('DB_HOST', '127.0.0.1'));
 define('DB_PORT', env('DB_PORT', '3306'));
-define('DB_NAME', env('DB_NAME', 'if0_43425017_coi_nnect'));
-define('DB_USER', env('DB_USER', 'if0_43425017'));
-define('DB_PASS', env('DB_PASS', 'zcmRBSFuYA'));
+define('DB_NAME', env('DB_NAME', 'coi_nnect'));
+define('DB_USER', env('DB_USER', 'root'));
+define('DB_PASS', env('DB_PASS', ''));
 
 function db(): PDO {
     static $pdo = null;

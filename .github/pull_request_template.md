@@ -9,5 +9,5 @@
 
 ## Checklist
 - [ ] No secrets or personal data committed
-- [ ] DB changes are reflected in `database/schema.sql` (and `seed.sql` if needed)
+- [ ] DB changes are reflected in `database/coi_nnect.sql`
 - [ ] Docs / README updated if behaviour changed

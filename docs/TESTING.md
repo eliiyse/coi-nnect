@@ -4,7 +4,7 @@
 
 ```bash
 php scripts/check.php    # 4 static checks
-php tests/run.php        # 70 tests
+php tests/run.php        # unit / integration tests
 php tests/run.php csrf   # run a subset by name
 ```
 
@@ -17,28 +17,29 @@ php tests/run.php csrf   # run a subset by name
 | `03_database_domain` | prepared statements, SQL-injection payload, table/column whitelist, unique codes, settings, finance totals, audit logging, role-targeted notifications |
 | `04_export_documents` | CSV formula-injection guard, native PDF generation (multi-page, empty, special characters), rich-text sanitiser |
 | `05_events_env_mail` | event business rules, `.env` loader, SMTP client against a fake SMTP server, header-injection guard, graceful mail failure |
-| `06_repository_integrity` | lint, include paths, no committed secrets, schema/seed consistency, FKs, bcrypt seed, no duplicate project copies, CSRF on every POST page, auth guard on every private page |
+| `06_repository_integrity` | lint, include paths, pages live in `public/`, no committed secrets, schema consistency, FKs, bcrypt hashes, **no demo accounts or credentials**, no duplicate project copies, CSRF on every POST page, auth guard on every private page |
+| `07`-`09` | hardening (pagination, ignore rules, install-check page), required remarks on decisions, export toolbar |
 
 CI runs the same commands on every push (`.github/workflows/ci.yml`).
-Saved output of the latest run: [`docs/evidence/test-results.txt`](evidence/test-results.txt) and [`docs/evidence/static-checks.txt`](evidence/static-checks.txt).
+Saved output of an earlier run: [`docs/evidence/test-results.txt`](evidence/test-results.txt) and [`docs/evidence/static-checks.txt`](evidence/static-checks.txt). Re-run both commands and refresh these files before submitting.
 
 ## Manual test checklist (browser)
 
-Use the demo accounts from the README. Tick each item and attach screenshots to `docs/screenshots/`.
+Sign in with accounts created by an administrator (see *Accounts and access* in the README); use one account per role. Tick each item and attach screenshots to `docs/screenshots/`.
 
 | # | Scenario | Expected |
 |---|---|---|
 | 1 | Log in with a wrong password 3× | Temporary lock-out (2 min, growing on repeats); correct password refused until the timer ends |
-| 2 | Log in as `admin` | Dashboard shows counters and charts |
+| 2 | Log in as an Administrator | Dashboard shows counters and charts |
 | 3 | Log out, press browser Back | Redirected to login |
 | 4 | Students → Add student with empty required fields | Inline validation errors, nothing saved |
 | 5 | Students → search by name, filter by program/year, use pagination | Results narrow; page links keep filters |
 | 6 | Students → edit then archive a student | Changes saved; audit log entry created |
 | 7 | Events → create event with oversize / non-image file | Rejected with message |
 | 8 | Attendance → record attendance for an Ongoing event; try a Completed one | Allowed vs. blocked with reason |
-| 9 | Finance → add transaction with receipt PDF, then verify as `audit` | Status changes to Verified; notification created |
-| 10 | Finance officer tries to open `system/roles.php` | Redirected with "no permission" |
-| 11 | Student opens `finance/transactions.php` directly | Redirected (access denied) |
+| 9 | Finance → add transaction with receipt PDF, then verify as an Audit Officer | Status changes to Verified; notification created |
+| 10 | Finance officer tries to open `public/system/roles.php` | Redirected with "no permission" |
+| 11 | Student opens `public/finance/transactions.php` directly | Redirected (access denied) |
 | 12 | Any report → Export CSV and Export PDF | Both files download and open |
 | 13 | Compliance → generate a document from a template | Document renders; Word/print works |
 | 14 | Messages → send a text and an attachment | Delivered; unread badge appears |

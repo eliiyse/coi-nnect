@@ -1,10 +1,11 @@
 # Database design
 
-MySQL / MariaDB, InnoDB, `utf8mb4`. Created by [`database/schema.sql`](../database/schema.sql); demo data in [`database/seed.sql`](../database/seed.sql).
+MySQL / MariaDB, InnoDB, `utf8mb4`. Created by [`database/coi_nnect.sql`](../database/coi_nnect.sql) (structure plus sample organization data).
 
 ```bash
-php scripts/setup_db.php --seed          # create + seed
-php scripts/setup_db.php --fresh --seed  # drop and rebuild
+php scripts/setup_db.php          # create the database and import the dump
+php scripts/setup_db.php --fresh  # drop and rebuild (deletes data)
+php scripts/create_admin.php      # create the first administrator (the dump has no usable login)
 ```
 
 ## Integrity features
@@ -13,13 +14,13 @@ php scripts/setup_db.php --fresh --seed  # drop and rebuild
 - Secondary indexes on filter/sort columns (`idx_txn_date`, `idx_txn_status`, `idx_msg_pair`, …) so list pages can paginate with `LIMIT/OFFSET` instead of loading full tables.
 - Money stored as `DECIMAL`, timestamps as `DATETIME`/`TIMESTAMP`, status columns as constrained `ENUM`s.
 - Passwords and security answers are stored only as bcrypt hashes.
-- `scripts/check.php` verifies that every FK target exists, every seeded table exists, and every table the PHP code queries exists in the schema.
+- `scripts/check.php` verifies that every FK target exists, every table in the dump exists, and every table the PHP code queries exists in the schema.
 
 ## Setup / migration strategy
-- `database/migrations/NNN_name.sql` holds incremental changes (for example CHECK constraints). `php scripts/migrate.php` applies pending files and records them in `schema_migrations`; `setup_db.php` runs it automatically.
-- `schema.sql` is the single source of truth for a fresh install (idempotent `CREATE DATABASE IF NOT EXISTS`).
+- Optional: `database/migrations/NNN_name.sql` can hold incremental changes. `php scripts/migrate.php` applies pending files and records them in `schema_migrations`; `setup_db.php` runs it automatically when that folder exists.
+- `database/coi_nnect.sql` is the single source of truth for a fresh install; `setup_db.php` creates the database and imports it.
 - `src/upgrade.php`, `src/event_rules.php` and `src/permissions.php` contain small, idempotent *self-healing* upgrades (`SHOW COLUMNS` → `ALTER TABLE`) so databases created from older dumps keep working.
-- `seed.sql` loads fictitious students, events, transactions, templates and the default RBAC matrix. All demo accounts use password `Demo@12345`.
+- The dump contains sample students, events, transactions, templates and the default RBAC matrix. It has **no usable accounts**: users 1-6 are the former demo accounts, kept disabled (`Inactive`, unusable password) only so audit history stays attributable. `database/retire_demo_accounts.sql` applies the same change to an existing database.
 
 ## Entity-relationship diagram
 

@@ -29,7 +29,7 @@ function event_image_url($file): string {
     }
 
     // Physical location of the image inside htdocs
-    $imagePath = __DIR__ . '/../assets/uploads/events/' . $file;
+    $imagePath = __DIR__ . '/../public/assets/uploads/events/' . $file;
 
     if (!is_file($imagePath)) {
         return '';

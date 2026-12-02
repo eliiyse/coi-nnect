@@ -6,7 +6,7 @@ return [
         ok(password_problem('12345678') !== null);
     },
     'password policy accepts letters and numbers of sufficient length' => function () {
-        eq(null, password_problem('Demo@12345'));
+        eq(null, password_problem('Sample@12345'));
         eq(null, password_problem('pcu2026ok'));
     },
     'pagination renders nothing for a single page and links for many' => function () {
@@ -30,8 +30,7 @@ return [
         ok(str_contains($c, 'u.username LIKE ?'));
     },
     'migrations are ordered, non-empty and statement-terminated' => function () {
-        $files = glob(ROOT . '/database/migrations/*.sql');
-        ok(count($files) >= 1);
+        $files = glob(ROOT . '/database/migrations/*.sql') ?: [];  /* optional folder: validate whatever is present */
         foreach ($files as $f) {
             ok(preg_match('/^\d{3}_[a-z0-9_]+\.sql$/', basename($f)) === 1, basename($f));
             $body = trim(file_get_contents($f));
@@ -44,7 +43,6 @@ return [
         ok(str_contains($g, 'storage/backups/*'));
         ok(str_contains($g, 'public/assets/uploads/profile/*'));
         ok(str_contains($g, ".env\n"));
-        ok(!is_file(ROOT . '/database/coi_nnect.sql'));
     },
     'gitignore keeps secrets and runtime data out but tracks the SQL files' => function () {
         $g = file_get_contents(ROOT . '/.gitignore');
@@ -57,17 +55,17 @@ return [
         ok(str_contains($c, 'http_response_code(404)'));
     },
     'project root holds only the expected top-level folders' => function () {
-        $allowed = ['.github', 'config', 'database', 'docs', 'public', 'scripts', 'src', 'storage', 'tests'];
+        $allowed = ['.github', 'config', 'database', 'docs', 'public', 'scripts', 'src', 'storage', 'tests',
+                    'vendor' /* only if Composer packages are ever added */];
         foreach (glob(ROOT . '/*', GLOB_ONLYDIR) as $d) ok(in_array(basename($d), $allowed, true), 'unexpected folder ' . basename($d));
     },
-    'demo login buttons carry the seeded demo password' => function () {
+    'the login page offers no one-click or pre-filled sign-in' => function () {
         $login = file_get_contents(ROOT . '/public/login.php');
-        eq(6, substr_count($login, 'data-p="Demo@12345"'));
+        ok(!str_contains($login, 'data-p='), 'login page still pre-fills a password');
+        ok(!str_contains($login, 'Demo accounts'));
     },
-    'seed creates only the six demo login accounts' => function () {
-        $seed = file_get_contents(ROOT . '/database/seed.sql');
-        preg_match('/INSERT INTO `users`.*?VALUES\s*(.*?);/s', $seed, $m);
-        eq(6, preg_match_all('/^\(\d+, /m', $m[1]));
-        ok(!str_contains($m[1], 'jnmrono') && !str_contains($m[1], 'pnbsaulog'));
+    'accounts are created by an administrator, not seeded' => function () {
+        ok(is_file(ROOT . '/scripts/create_admin.php'), 'scripts/create_admin.php is needed to bootstrap the first administrator');
+        ok(is_file(ROOT . '/database/retire_demo_accounts.sql'));
     },
 ];
