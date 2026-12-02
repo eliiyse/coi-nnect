@@ -1,0 +1,6 @@
+[1/4] PHP lint: 88 files, 88 ok
+[2/4] include paths: ok
+[3/4] secret scan: ok
+[4/4] schema/seed consistency: ok
+
+All checks passed.

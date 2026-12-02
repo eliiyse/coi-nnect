@@ -1,0 +1,87 @@
+
+01_helpers
+  PASS  e() escapes HTML and quotes (XSS)
+  PASS  u() builds URLs under BASE_URL
+  PASS  money() formats pesos with 2 decimals
+  PASS  rate() computes percentages and guards divide-by-zero
+  PASS  date formatters handle empty values
+  PASS  badge() escapes the label and maps status colours
+  PASS  time_ago() produces friendly text
+  PASS  flash() queues messages and render_flashes() escapes + clears them
+  PASS  pagination() renders nothing for one page and links for many
+  PASS  page_offset() never goes negative
+
+02_security_rbac
+  PASS  csrf token is stable per session and 32 hex chars
+  PASS  verify_csrf() accepts the valid token
+  PASS  admin wildcard grants every permission
+  PASS  student role is limited to self-service permissions
+  PASS  finance officer cannot verify own transactions (separation of duties)
+  PASS  audit officer can verify but not manage finances
+  PASS  compliance officer is blocked from finance and attendance
+  PASS  unknown / logged-out role has no permissions
+  PASS  officer.* permissions require per-event grants
+  PASS  every default permission referenced by a role is documented
+  PASS  user helpers build safe display values
+
+03_database_domain
+  PASS  prepared-statement helpers: rows/row/scalar
+  PASS  SQL-injection payload is treated as data, not code
+  PASS  is_taken() only accepts whitelisted table/column pairs
+  PASS  unique_code() skips codes that already exist
+  PASS  settings(): setting() returns stored value or default
+  PASS  current_ay()/current_semester() prefer configured values
+  PASS  finance_totals() counts only Verified rows and computes net
+  PASS  log_activity() writes an audit row with user, role and IP
+  PASS  notifications are targeted by user or role and counted as unread
+
+04_export_documents
+  PASS  csv_safe() neutralises spreadsheet formula injection
+  PASS  SimplePdf renders a valid, paginated PDF
+  PASS  SimplePdf survives empty data and special characters
+  PASS  sanitize_rich() strips scripts, event handlers and javascript: URLs
+  PASS  sanitize_rich() escapes plain text and keeps line breaks
+  PASS  paper sizes and letterhead helpers return usable data
+
+05_events_env_mail
+  PASS  event rules: completed events cannot record attendance
+  PASS  event rules: ongoing event today allows recording
+  PASS  event rules: future ongoing event is blocked
+  PASS  event rules: cannot mark a future event Completed
+  PASS  event rules: recorded attendance blocks moving back to Upcoming
+  PASS  .env loader parses quotes/comments and real env wins
+  PASS  env_bool() understands truthy strings
+  PASS  mail: header injection is neutralised
+  PASS  mail: non-ASCII subjects are RFC 2047 encoded
+  PASS  mail: SMTP conversation delivers an authenticated message
+  PASS  mail: unreachable server fails gracefully (returns false, no exception)
+  PASS  mail: invalid recipient is rejected before any network call
+
+06_repository_integrity
+  PASS  all PHP files lint cleanly
+  PASS  every require/include path resolves
+  PASS  no credentials are hard-coded in the repository
+  PASS  schema.sql and seed.sql are consistent with the code
+  PASS  schema declares referential integrity (foreign keys)
+  PASS  seed uses bcrypt hashes, never plain-text passwords
+  PASS  the demo seed password really verifies against the stored hash
+  PASS  project has no duplicate copies and keeps secrets out of the web root
+  PASS  every state-changing page verifies the CSRF token
+  PASS  every non-public page requires login or a permission
+
+07_hardening
+  PASS  password policy rejects short and single-class passwords
+  PASS  password policy accepts letters and numbers of sufficient length
+  PASS  pagination renders nothing for a single page and links for many
+  PASS  list pages paginate on the server
+  PASS  user list filters run in SQL, not in the browser
+  PASS  migrations are ordered, non-empty and statement-terminated
+  PASS  repository ignores keys, backups and personal uploads
+  PASS  gitignore keeps secrets and runtime data out but tracks the SQL files
+  PASS  install check page is disabled outside local or debug mode
+  PASS  project root holds only the expected top-level folders
+  PASS  demo login buttons carry the seeded demo password
+  PASS  seed creates only the six demo login accounts
+
+------------------------------------------------------------
+Tests: 70   Passed: 70   Failed: 0
