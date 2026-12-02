@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/includes/auth.php';
+require_once __DIR__ . '/src/auth.php';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') verify_csrf();
 
 if (!empty($_SESSION['user_id'])) {

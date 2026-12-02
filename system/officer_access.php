@@ -1,11 +1,12 @@
 <?php
-require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../src/auth.php';
 require_permission('system.manage');
 
- $officers = rows("SELECT u.id, u.username, u.first_name, u.last_name
+ $officerRoles = array_keys(array_filter($ROLE_PERMISSIONS, fn($p) => array_intersect($p, ['officer.eventreg', 'officer.attendance'])));
+ $officers = $officerRoles ? rows("SELECT u.id, u.username, u.first_name, u.last_name
                   FROM users u JOIN roles r ON r.id = u.role_id
-                  WHERE r.name = 'attendance_officer' AND u.status = 'Active' ORDER BY u.username");
-if (!$officers) { flash('warning', 'No active attendance officer accounts exist. Create one under System > Users first.'); redirect(u('users/index.php')); }
+                  WHERE r.name IN (" . implode(',', array_fill(0, count($officerRoles), '?')) . ") AND u.status = 'Active' ORDER BY u.username", $officerRoles) : [];
+if (!$officers) { flash('warning', 'No active officer accounts with event-level access exist. Create one under System > Users first.'); redirect(u('users/index.php')); }
 
  $validIds = array_map(fn($o) => (int)$o['id'], $officers);
  $selOfficer = (int)($_GET['officer'] ?? 0);
@@ -52,7 +53,7 @@ foreach ($officers as $o) if ((int)$o['id'] === $selOfficer) $officerName = trim
  $tally = [];
 foreach (rows('SELECT user_id, SUM(reg_access) r, SUM(att_access) a FROM officer_event_access GROUP BY user_id') as $t) $tally[(int)$t['user_id']] = [(int)$t['r'], (int)$t['a']];
  $page_title = 'Officer Access';
-require_once __DIR__ . '/../includes/header.php';
+require_once __DIR__ . '/../src/header.php';
 ?>
 <style>
 .oa-intro { font-size:.88rem; color:#5b6b84; max-width:760px; margin-bottom:1.5rem; line-height:1.55; }
@@ -225,4 +226,4 @@ require_once __DIR__ . '/../includes/header.php';
   count();
 })();
 </script>
-<?php require_once __DIR__ . '/../includes/footer.php'; ?>
+<?php require_once __DIR__ . '/../src/footer.php'; ?>

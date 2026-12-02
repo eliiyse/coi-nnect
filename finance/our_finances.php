@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../src/auth.php';
 require_login();
 
 if (!can('finance.transparency')) {
@@ -151,7 +151,7 @@ if (($_GET['export'] ?? '') === 'csv' && $view !== '') {
 }
 
  $page_title = $view === '' ? 'Our Finances' : $CATALOG[$view][1];
-require_once __DIR__ . '/../includes/header.php';
+require_once __DIR__ . '/../src/header.php';
 ?>
 
 <?php if ($view === ''): ?>
@@ -181,9 +181,8 @@ require_once __DIR__ . '/../includes/header.php';
 <div class="d-flex flex-wrap gap-2 align-items-center mb-3 no-print">
   <a class="btn btn-outline-navy btn-sm" href="<?= u('finance/our_finances.php') ?>"><i class="bi bi-arrow-left"></i> All Reports</a>
   <span class="badge badge-soft-primary rounded-pill"><?= e(setting('org_name')) ?></span>
-  <div class="ms-auto d-flex gap-2">
-    <button class="btn btn-navy btn-sm" onclick="window.print()"><i class="bi bi-printer"></i> Print / Save as PDF</button>
-    <a class="btn btn-orange btn-sm" href="<?= u('finance/our_finances.php') ?>?view=<?= e($view) ?>&export=csv<?= $fq ? '&' . $fq : '' ?>"><i class="bi bi-download"></i> Export CSV</a>
+  <div class="tool-group ms-auto">
+    <?= tool_link(u('finance/our_finances.php') . '?view=' . urlencode($view) . '&export=csv' . ($fq ? '&' . $fq : '')) ?>
   </div>
 </div>
 
@@ -372,4 +371,4 @@ require_once __DIR__ . '/../includes/header.php';
   </div>
 </div>
 <?php endif; ?>
-<?php require_once __DIR__ . '/../includes/footer.php'; ?>
+<?php require_once __DIR__ . '/../src/footer.php'; ?>

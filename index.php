@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/includes/auth.php';
+require_once __DIR__ . '/src/auth.php';
 
 $pages = [
   'home' => ['Home', 'Home', ''],
@@ -129,7 +129,7 @@ if ($finEnabled) {
 }
 }
 if ($activePage === 'about') {
-$officers = rows("SELECT s.first_name, s.last_name, s.course, s.year_level, p.position_title
+$officers = rows("SELECT s.first_name, s.last_name, s.program, s.year_level, s.section, p.position_title
   FROM org_positions p
   JOIN students s ON s.id = p.student_id
   WHERE p.is_current = 1 AND p.position_title <> 'Member'
@@ -227,6 +227,18 @@ $officers = rows("SELECT s.first_name, s.last_name, s.course, s.year_level, p.po
   </div>
 </section>
 <?php elseif ($activePage === 'about'): ?>
+<?php
+  $roleBlurb = [
+    'President' => 'Leads the organization and represents it to the college and the university.',
+    'Vice President' => 'Supports the President and leads the organization in their absence.',
+    'Secretary' => 'Keeps the organization records, minutes and official documents.',
+    'Treasurer' => 'Manages organization funds and records fee payments.',
+    'Auditor' => 'Reviews the organization finances and checks that records are accurate.',
+    'Public Information Officer' => 'Handles announcements and the organization public communications.',
+    'Business Manager' => 'Looks after sponsorships and fundraising activities.',
+    'Representative' => 'Brings student concerns and suggestions to the officers.',
+  ];
+?>
 <main class="pub-page" id="about">
   <header class="pub-page-head">
     <div class="pub-container">
@@ -236,23 +248,52 @@ $officers = rows("SELECT s.first_name, s.last_name, s.course, s.year_level, p.po
     </div>
   </header>
 
+  <style>
+  .ab-split { display:grid; grid-template-columns:1fr 1fr; gap:2.5rem; }
+  .ab-split + .ab-split { margin-top:2.5rem; padding-top:2.5rem; border-top:1px solid #e3e8f0; }
+  .ab-h { font-family:'Montserrat',sans-serif; font-weight:800; font-size:1.25rem; color:#0b1f3a; margin:0 0 .6rem; }
+  .ab-split p { color:#4f5b6d; line-height:1.7; margin:0; max-width:60ch; }
+  .ab-split-lead p { font-size:1.08rem; color:#0b1f3a; }
+  @media (max-width: 767.98px) { .ab-split { grid-template-columns:1fr; gap:1.75rem; } }
+  .ab-off { cursor:pointer; transition:box-shadow .15s ease; }
+  .ab-off:hover, .ab-off:focus-visible { box-shadow:0 0 0 2px #e8892a; outline:none; }
+  .ab-off-hint { margin-top:.55rem; font-size:.78rem; font-weight:600; color:#a85a08; }
+  .ab-dlg { border:0; border-radius:16px; padding:0; width:min(420px,92vw); color:#0b1f3a; box-shadow:0 24px 60px rgba(11,31,58,.35); }
+  .ab-dlg::backdrop { background:rgba(11,31,58,.55); }
+  .ab-dlg-body { position:relative; padding:1.75rem 1.6rem 1.5rem; }
+  .ab-dlg-close { position:absolute; top:.7rem; right:.7rem; width:36px; height:36px; border:0; border-radius:50%; background:#f1f4f9; color:#0b1f3a; display:grid; place-items:center; cursor:pointer; }
+  .ab-dlg-close:hover, .ab-dlg-close:focus-visible { background:#e3e8f0; }
+  .ab-dlg-head { display:flex; gap:1rem; align-items:center; margin-bottom:1rem; padding-right:2rem; }
+  .ab-dlg-av { flex:none; width:64px; height:64px; border-radius:50%; background:#0b1f3a; color:#fff; display:grid; place-items:center; font-weight:800; font-size:1.25rem; }
+  .ab-dlg-name { font-size:1.2rem; font-weight:800; margin:0; line-height:1.25; }
+  .ab-dlg-role { color:#a85a08; font-weight:700; font-size:.92rem; }
+  .ab-dlg-blurb { color:#4f5b6d; line-height:1.6; margin:0 0 1rem; font-size:.94rem; }
+  .ab-dlg-facts { margin:0 0 1.25rem; }
+  .ab-dlg-facts > div { display:flex; justify-content:space-between; gap:1rem; padding:.6rem 0; border-top:1px solid #e3e8f0; font-size:.92rem; }
+  .ab-dlg-facts > div:last-child { border-bottom:1px solid #e3e8f0; }
+  .ab-dlg-facts dt { color:#5b6778; font-weight:600; }
+  .ab-dlg-facts dd { margin:0; font-weight:600; text-align:right; }
+  .ab-dlg-actions { display:flex; flex-wrap:wrap; gap:.5rem; }
+  </style>
   <section class="pub-section">
     <div class="pub-container">
-      <div class="pub-about-cards">
-        <div class="pub-about-card">
-          <h4>Our Mission</h4>
+      <div class="ab-split ab-split-lead">
+        <div>
+          <h2 class="ab-h">Our mission</h2>
           <p>To foster academic excellence, professional growth, and camaraderie among computer studies students through technology-driven initiatives and meaningful activities.</p>
         </div>
-        <div class="pub-about-card">
-          <h4>Our Vision</h4>
+        <div>
+          <h2 class="ab-h">Our vision</h2>
           <p>A connected community of future technologists empowered to innovate, lead, and serve the student body and society.</p>
         </div>
-        <div class="pub-about-card">
-          <h4>What We Do</h4>
+      </div>
+      <div class="ab-split">
+        <div>
+          <h2 class="ab-h">What we do</h2>
           <p>Workshops, coding bootcamps, seminars, competitions, peer tutoring, community outreach, and organization events for all <?= e($college) ?> students.</p>
         </div>
-        <div class="pub-about-card">
-          <h4>Core Values</h4>
+        <div>
+          <h2 class="ab-h">Core values</h2>
           <p>Integrity in our operations, transparency in our finances, excellence in our programs, and community in everything we do.</p>
         </div>
       </div>
@@ -297,17 +338,90 @@ $officers = rows("SELECT s.first_name, s.last_name, s.course, s.year_level, p.po
         <?php if (!$officers): ?>
         <div class="evt-empty" style="grid-column:1/-1;"><div class="fw-semibold text-navy">Officer information coming soon</div></div>
         <?php endif; ?>
-        <?php foreach ($officers as $o): ?>
-        <div class="pub-officer-card">
-          <div class="pub-officer-avatar"><?= e(mb_strtoupper(mb_substr($o['first_name'], 0, 1) . mb_substr($o['last_name'], 0, 1))) ?></div>
-          <div class="pub-officer-name"><?= e($o['first_name'] . ' ' . $o['last_name']) ?></div>
+        <?php foreach ($officers as $o):
+            $full = $o['first_name'] . ' ' . $o['last_name'];
+            $ini = mb_strtoupper(mb_substr($o['first_name'], 0, 1) . mb_substr($o['last_name'], 0, 1));
+        ?>
+        <div class="pub-officer-card ab-off" role="button" tabindex="0" aria-haspopup="dialog"
+             aria-label="View details for <?= e($full) ?>, <?= e($o['position_title']) ?>"
+             data-name="<?= e($full) ?>" data-initials="<?= e($ini) ?>" data-role="<?= e($o['position_title']) ?>"
+             data-program="<?= e((string)($o['program'] ?? '')) ?>" data-year="<?= (int)$o['year_level'] ?>"
+             data-section="<?= e((string)($o['section'] ?? '')) ?>" data-blurb="<?= e($roleBlurb[$o['position_title']] ?? '') ?>">
+          <div class="pub-officer-avatar"><?= e($ini) ?></div>
+          <div class="pub-officer-name"><?= e($full) ?></div>
           <div class="pub-officer-role"><?= e($o['position_title']) ?></div>
-          <div class="pub-officer-course"><?= e($o['course']) ?> &middot; Year <?= (int)$o['year_level'] ?></div>
+          <div class="pub-officer-course"><?= e($o['program']) ?> &middot; Year <?= (int)$o['year_level'] ?></div>
+          <div class="ab-off-hint">View details</div>
         </div>
         <?php endforeach; ?>
       </div>
     </div>
   </section>
+
+  <dialog class="ab-dlg" id="officerDialog" aria-labelledby="officerDlgName">
+    <div class="ab-dlg-body">
+      <button type="button" class="ab-dlg-close" data-close aria-label="Close"><i class="bi bi-x-lg"></i></button>
+      <div class="ab-dlg-head">
+        <div class="ab-dlg-av" id="officerDlgAv"></div>
+        <div>
+          <h3 class="ab-dlg-name" id="officerDlgName"></h3>
+          <div class="ab-dlg-role" id="officerDlgRole"></div>
+        </div>
+      </div>
+      <p class="ab-dlg-blurb" id="officerDlgBlurb"></p>
+      <dl class="ab-dlg-facts" id="officerDlgFacts"></dl>
+      <div class="ab-dlg-actions">
+        <a class="btn btn-orange btn-sm" href="<?= e($fbUrl) ?>" target="_blank" rel="noopener"><i class="bi bi-facebook me-1"></i>Message on Facebook</a>
+        <a class="btn btn-outline-navy btn-sm" href="mailto:comsoc@pcu.edu.ph"><i class="bi bi-envelope me-1"></i>Email the organization</a>
+      </div>
+    </div>
+  </dialog>
+
+  <script>
+  (function () {
+    var dlg = document.getElementById('officerDialog');
+    if (!dlg || typeof dlg.showModal !== 'function') return;
+    var av = document.getElementById('officerDlgAv'),
+        nm = document.getElementById('officerDlgName'),
+        rl = document.getElementById('officerDlgRole'),
+        bl = document.getElementById('officerDlgBlurb'),
+        ft = document.getElementById('officerDlgFacts');
+
+    function row(label, value) {
+      if (!value) return;
+      var wrap = document.createElement('div');
+      var dt = document.createElement('dt');
+      var dd = document.createElement('dd');
+      dt.textContent = label;
+      dd.textContent = value;
+      wrap.appendChild(dt);
+      wrap.appendChild(dd);
+      ft.appendChild(wrap);
+    }
+
+    function open(card) {
+      var d = card.dataset;
+      av.textContent = d.initials;
+      nm.textContent = d.name;
+      rl.textContent = d.role;
+      bl.textContent = d.blurb;
+      bl.hidden = !d.blurb;
+      ft.innerHTML = '';
+      row('Program', d.program);
+      row('Year level', d.year && d.year !== '0' ? 'Year ' + d.year : '');
+      row('Section', d.section);
+      dlg.showModal();
+    }
+
+    document.querySelectorAll('.ab-off').forEach(function (card) {
+      card.addEventListener('click', function () { open(card); });
+      card.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(card); }
+      });
+    });
+    dlg.addEventListener('click', function (e) { if (e.target === dlg || e.target.closest('[data-close]')) dlg.close(); });
+  })();
+  </script>
 </main>
 <?php elseif ($activePage === 'announcements'): ?>
 <main class="pub-page" id="announcements">
@@ -403,7 +517,7 @@ $officers = rows("SELECT s.first_name, s.last_name, s.course, s.year_level, p.po
           [$stCls, $stIcon] = $statusMeta[$ev['status']] ?? ['evt-st-upcoming', 'bi-calendar-event'];
           $timeLabel = t_fmt($ev['start_time']);
           if (!empty($ev['end_time'])) { $timeLabel .= ' – ' . t_fmt($ev['end_time']); }
-          $imgUrl = $ev['event_image'] ? u('assets/uploads/events/' . $ev['event_image']) : '';
+          $imgUrl = event_image_url($ev['event_image']);
           $speaker = trim((string)($ev['speaker'] ?? ''));
           $audience = trim((string)($ev['audience'] ?? ''));
           $capacity = (int)($ev['capacity'] ?? 0);

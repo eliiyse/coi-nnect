@@ -1,6 +1,6 @@
 <?php
-require_once __DIR__ . '/../includes/auth.php';
-require_once __DIR__ . '/../includes/upgrade.php';
+require_once __DIR__ . '/../src/auth.php';
+require_once __DIR__ . '/../src/upgrade.php';
 require_permission('system.manage');
 
 if (!ensure_security_schema()) {
@@ -52,7 +52,7 @@ $enabled = count(array_filter($list, fn($x) => !empty($x['sec_question'])));
 $pct = $total ? (int)round($enabled / $total * 100) : 0;
 
 $page_title = 'Security Questions';
-require_once __DIR__ . '/../includes/header.php';
+require_once __DIR__ . '/../src/header.php';
 ?>
 
 <div class="row g-3 mb-3">
@@ -136,15 +136,30 @@ require_once __DIR__ . '/../includes/header.php';
   <div class="card-footer bg-white small text-muted" id="secCount"><?= $total ?> user(s)</div>
 </div>
 
+<style>
+.mx-content{border:0;border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 28px 70px rgba(11,31,58,.4)}
+.mx-head{display:grid;grid-template-columns:44px minmax(0,1fr) 36px;align-items:center;column-gap:14px;padding:18px 18px 18px 22px;background:#0B1F3A;border-bottom:3px solid #F5821F}
+.mx-head-icon{display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:12px;background:rgba(245,130,31,.16)}
+.mx-head-icon .bi{font-size:1.3rem;color:#F5821F!important}
+.mx-title{margin:0;font-size:1.05rem;font-weight:700;line-height:1.2;color:#fff}
+.mx-sub{margin:3px 0 0;font-size:.78rem;line-height:1.3;color:#a9b6c9}
+.mx-sub span{color:#fff;font-weight:600}
+.mx-close{appearance:none;-webkit-appearance:none;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;margin:0;padding:0;border:0;border-radius:10px;background:rgba(255,255,255,.1);font:inherit;cursor:pointer;transition:background-color .15s ease}
+.mx-close .bi{font-size:.95rem;color:#fff!important}
+.mx-close:hover{background:rgba(255,255,255,.22)}
+.mx-close:focus-visible{outline:2px solid #F5821F;outline-offset:2px}
+.mx-body{padding:22px}
+.mx-foot{display:flex;justify-content:flex-end;gap:.5rem;padding:14px 22px;background:#f8f9fb;border-top:1px solid #e4e8ee}
+#secModal .form-control:focus,#secModal .form-select:focus{border-color:#F5821F;box-shadow:0 0 0 .2rem rgba(245,130,31,.18)}
+@media (prefers-reduced-motion:reduce){.mx-close{transition:none}}
+</style>
+
 <div class="modal fade" id="secModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+  <div class="modal-dialog modal-dialog-centered"><div class="modal-content mx-content">
     <form method="post">
       <?= csrf_field() ?><input type="hidden" name="action" value="set"><input type="hidden" name="id" id="secId">
-      <div class="modal-header">
-        <h6 class="modal-title"><i class="bi bi-patch-question me-2 text-orange"></i>Security question · <span id="secUname"></span></h6>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-      </div>
-      <div class="modal-body">
+      <div class="mx-head"><span class="mx-head-icon"><i class="bi bi-patch-question"></i></span><div><h6 class="mx-title">Security question</h6><p class="mx-sub">Recovery question for <span id="secUname"></span></p></div><button type="button" class="mx-close" data-bs-dismiss="modal" aria-label="Close"><i class="bi bi-x-lg"></i></button></div>
+      <div class="mx-body">
         <div class="mb-3">
           <label class="form-label small fw-semibold" for="secQ">Question</label>
           <select name="question" id="secQ" class="form-select form-select-sm">
@@ -166,7 +181,7 @@ require_once __DIR__ . '/../includes/header.php';
           <div class="form-text xsmall">Saving replaces any existing answer.</div>
         </div>
       </div>
-      <div class="modal-footer py-2">
+      <div class="mx-foot">
         <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Cancel</button>
         <button class="btn btn-orange btn-sm"><i class="bi bi-check-lg"></i> Save question</button>
       </div>
@@ -230,4 +245,4 @@ require_once __DIR__ . '/../includes/header.php';
   filter.addEventListener('change', apply);
 })();
 </script>
-<?php require_once __DIR__ . '/../includes/footer.php'; ?>
+<?php require_once __DIR__ . '/../src/footer.php'; ?>

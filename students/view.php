@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../src/auth.php';
 require_login();
 
 if (($_SESSION['role'] ?? '') === 'student') {
@@ -35,7 +35,7 @@ foreach (rows('SELECT status, COUNT(*) c FROM attendance WHERE student_id=? GROU
 foreach ($feeAll as $f) if ($f['status'] === 'Paid') $feeTotalPaid += (float)$f['amount'];
  $fee = (float)setting('org_fee_amount', '200');
  $page_title = $own ? 'My Profile' : 'Student Profile';
-require_once __DIR__ . '/../includes/header.php';
+require_once __DIR__ . '/../src/header.php';
 ?>
 
 <div class="card section-card mb-3">
@@ -43,7 +43,7 @@ require_once __DIR__ . '/../includes/header.php';
     <span class="avatar-lg"><?= e(mb_strtoupper(mb_substr($s['first_name'], 0, 1) . mb_substr($s['last_name'], 0, 1))) ?></span>
     <div class="min-w-0">
       <h5 class="mb-0 fw-bold text-navy"><?= e($s['first_name'] . ' ' . ($s['middle_name'] ? mb_substr($s['middle_name'], 0, 1) . '. ' : '') . $s['last_name']) ?></h5>
-      <div class="text-muted small"><?= e($s['student_id']) ?> &middot; <?= e($s['course']) ?> <?= (int)$s['year_level'] ?>&ndash;<?= e($s['section']) ?> &middot; <?= e($s['org_position']) ?></div>
+      <div class="text-muted small"><?= e($s['student_id']) ?> &middot; <?= e($s['program']) ?> <?= (int)$s['year_level'] ?>&ndash;<?= e($s['section']) ?> &middot; <?= e($s['org_position']) ?></div>
     </div>
     <div class="ms-auto d-flex gap-2"><?= badge($s['status']) ?>
       <?php if ($canManage): ?>
@@ -68,7 +68,7 @@ require_once __DIR__ . '/../includes/header.php';
       <div class="row g-3 small">
         <?php
         $info = [['Student ID',$s['student_id']],['First Name',$s['first_name']],['Middle Name',$s['middle_name'] ?: '—'],['Last Name',$s['last_name']],
-                 ['Email',$s['email'] ?: '—'],['Contact Number',$s['contact_number'] ?: '—'],['Course',$s['course']],
+                 ['Email',$s['email'] ?: '—'],['Contact Number',$s['contact_number'] ?: '—'],['Program',$s['program']],
                  ['Year Level',$s['year_level']],['Section',$s['section']],['Organization Position',$s['org_position']],
                  ['Status',$s['status']],['Date Registered',d_fmt($s['date_registered'])]];
         foreach ($info as [$l,$v]): ?>
@@ -256,4 +256,4 @@ require_once __DIR__ . '/../includes/header.php';
   }
 })();
 </script>
-<?php require_once __DIR__ . '/../includes/footer.php'; ?>
+<?php require_once __DIR__ . '/../src/footer.php'; ?>

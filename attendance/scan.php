@@ -1,6 +1,6 @@
 <?php
-require_once __DIR__ . '/../includes/auth.php';
-require_once __DIR__ . '/../includes/event_rules.php';
+require_once __DIR__ . '/../src/auth.php';
+require_once __DIR__ . '/../src/event_rules.php';
 require_login();
 if (!can('attendance.manage') && !can('officer.attendance')) {
     flash('warning', 'Attendance recording is not available — the administrator has not assigned you to any events yet.');
@@ -38,7 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (isset($_POST['ajax_scan']) || (iss
     log_activity('Recorded attendance', 'Attendance', (int)$stu['id'], $stu['student_id'] . ' — ' . $ev['event_name'] . ' (' . $status . ')');
     $reply(true, $stu['first_name'] . ' ' . $stu['last_name'] . ' — ' . $status, [
         'name' => $stu['first_name'] . ' ' . $stu['last_name'], 'sid' => $stu['student_id'],
-        'status' => $status, 'time' => date('g:i A', strtotime($nowTime)), 'course' => $stu['course'],
+        'status' => $status, 'time' => date('g:i A', strtotime($nowTime)), 'program' => $stu['program'],
     ]);
 }
 
@@ -123,7 +123,7 @@ if (!$event) {
  $recBlock = $event ? event_recording_block($event) : null;
  $recent = []; $search = ''; $results = [];
 if ($event && $event['status'] === 'Ongoing') {
-    $recent = rows('SELECT a.*, s.student_id, s.first_name, s.last_name, s.course FROM attendance a
+    $recent = rows('SELECT a.*, s.student_id, s.first_name, s.last_name, s.program FROM attendance a
                     JOIN students s ON s.id = a.student_id WHERE a.event_id=? ORDER BY a.id DESC LIMIT 12', [$event['id']]);
     $search = trim($_GET['search'] ?? '');
     $results = $search !== ''
@@ -133,7 +133,7 @@ if ($event && $event['status'] === 'Ongoing') {
     $attCount = (int)scalar('SELECT COUNT(*) FROM attendance WHERE event_id=?', [$event['id']]);
 }
  $page_title = 'Record Attendance';
-require_once __DIR__ . '/../includes/header.php';
+require_once __DIR__ . '/../src/header.php';
 ?>
 
 <?php if (!$event): ?>
@@ -263,7 +263,7 @@ require_once __DIR__ . '/../includes/header.php';
           <input type="hidden" name="event_id" value="<?= (int)$event['id'] ?>">
           <label class="form-label small fw-semibold">Student ID / QR <span class="text-muted fw-normal">(scan, type + Enter, or use the camera below)</span></label>
           <input type="text" name="scan_id" id="scanInput" class="form-control scan-input" placeholder="Tap ID card here" autofocus>
-          <button type="button" class="btn btn-outline-navy btn-sm mt-2" id="camToggle"><i class="bi bi-camera-video"></i> Scan with camera</button>
+          <button type="button" class="btn btn-outline-navy btn-sm mt-2" id="camToggle"><i class="bi bi-camera-video"></i> Start QR scanner</button>
           <div id="scanResult" class="mt-3"></div>
         </form>
         <div class="small text-muted mt-3"><i class="bi bi-keyboard me-1"></i>
@@ -298,7 +298,7 @@ require_once __DIR__ . '/../includes/header.php';
           <?php foreach ($results as $st): ?>
           <tr>
             <td class="small"><span class="fw-semibold text-navy"><?= e($st['student_id']) ?></span><br><?= e($st['first_name'] . ' ' . $st['last_name']) ?></td>
-            <td class="small"><?= e($st['course']) ?> <?= (int)$st['year_level'] ?>&ndash;<?= e($st['section']) ?></td>
+            <td class="small"><?= e($st['program']) ?> <?= (int)$st['year_level'] ?>&ndash;<?= e($st['section']) ?></td>
             <td class="text-end">
               <?php foreach (['Present' => 'success', 'Late' => 'warning', 'Excused' => 'secondary', 'Absent' => 'danger'] as $stt => $cls): ?>
               <form method="post" class="d-inline">
@@ -388,12 +388,12 @@ require_once __DIR__ . '/../includes/header.php';
     if (camRAF) { cancelAnimationFrame(camRAF); camRAF = null; }
     if (camStream) { camStream.getTracks().forEach(function(t){ t.stop(); }); camStream = null; }
     camCard.style.display = 'none';
-    camBtn.innerHTML = '<i class="bi bi-camera-video"></i> Scan with camera';
+    camBtn.innerHTML = '<i class="bi bi-camera-video"></i> Start QR scanner';
   }
   function camStartFail(msg){
     camCard.style.display = '';
     camStatus.textContent = msg;
-    camBtn.innerHTML = '<i class="bi bi-camera-video"></i> Scan with camera';
+    camBtn.innerHTML = '<i class="bi bi-camera-video"></i> Start QR scanner';
   }
   function camTick(){
     if (!camStream) return;
@@ -439,4 +439,4 @@ require_once __DIR__ . '/../includes/header.php';
 </script>
 <?php endif; ?>
 <?php endif; ?>
-<?php require_once __DIR__ . '/../includes/footer.php'; ?>
+<?php require_once __DIR__ . '/../src/footer.php'; ?>

@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../src/auth.php';
 require_permission('system.manage');
 
  $PUBLISHABLE = [
@@ -44,7 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
  $publicEnabled = setting('public_finance_enabled') === '1';
  $allowed = array_filter(array_map('trim', explode(',', (string)setting('transparency_reports', 'summary,monthly,orgfee'))));
  $page_title = 'Transparency Settings';
-require_once __DIR__ . '/../includes/header.php';
+require_once __DIR__ . '/../src/header.php';
 ?>
 <style>
 .tp-intro { font-size:.88rem; color:#5b6b84; max-width:720px; margin-bottom:1.5rem; line-height:1.55; }
@@ -251,4 +251,4 @@ require_once __DIR__ . '/../includes/header.php';
   });
 })();
 </script>
-<?php require_once __DIR__ . '/../includes/footer.php'; ?>
+<?php require_once __DIR__ . '/../src/footer.php'; ?>

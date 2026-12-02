@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../src/auth.php';
 require_permission('reports.compliance');
 
 if (($_GET['export'] ?? '') === 'csv') {
@@ -22,11 +22,10 @@ if (($_GET['export'] ?? '') === 'csv') {
  $recent = rows('SELECT g.*, t.template_name, u.username gen FROM generated_documents g
                JOIN compliance_templates t ON t.id=g.template_id LEFT JOIN users u ON u.id=g.generated_by ORDER BY g.created_at DESC LIMIT 10');
  $page_title = 'Compliance Reports';
-require_once __DIR__ . '/../includes/header.php';
+require_once __DIR__ . '/../src/header.php';
 ?>
-<div class="d-flex gap-2 mb-3 no-print">
-  <button class="btn btn-navy btn-sm ms-auto" onclick="window.print()"><i class="bi bi-printer"></i> Print / Save as PDF</button>
-  <a class="btn btn-orange btn-sm" href="<?= u('compliance/reports.php?export=csv') ?>"><i class="bi bi-download"></i> Export CSV</a>
+<div class="tool-group justify-content-end mb-3 no-print">
+  <?= tool_link(u('compliance/reports.php?export=csv')) ?>
 </div>
 
 <div class="card section-card mb-3">
@@ -64,4 +63,4 @@ require_once __DIR__ . '/../includes/header.php';
     <?php endforeach; ?></tbody>
   </table></div>
 </div>
-<?php require_once __DIR__ . '/../includes/footer.php'; ?>
+<?php require_once __DIR__ . '/../src/footer.php'; ?>

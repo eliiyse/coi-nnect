@@ -1,19 +1,19 @@
 <?php
-require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../src/auth.php';
 require_permission('reports.attendance');
 
  $from = $_GET['from'] ?? ''; $to = $_GET['to'] ?? '';
  $event = (int)($_GET['event'] ?? 0); $student = trim($_GET['student'] ?? '');
- $course = $_GET['course'] ?? ''; $year = (int)($_GET['year'] ?? 0);
+ $program = $_GET['program'] ?? ''; $year = (int)($_GET['year'] ?? 0);
  $report = in_array($_GET['report'] ?? '', ['event','student','summary']) ? $_GET['report'] : 'event';
 
  $evW = []; $evP = [];
 if ($from) { $evW[] = 'e.event_date >= ?'; $evP[] = $from; }
 if ($to)   { $evW[] = 'e.event_date <= ?'; $evP[] = $to; }
 if ($event) { $evW[] = 'e.id = ?'; $evP[] = $event; }
-if ($course) { $evW[] = 's.course = ?'; $evP[] = $course; }
+if ($program) { $evW[] = 's.program = ?'; $evP[] = $program; }
 if ($year) { $evW[] = 's.year_level = ?'; $evP[] = $year; }
- $attJoin = ($course || $year) ? 'JOIN students s ON s.id = a.student_id' : 'LEFT JOIN students s ON s.id = a.student_id';
+ $attJoin = ($program || $year) ? 'JOIN students s ON s.id = a.student_id' : 'LEFT JOIN students s ON s.id = a.student_id';
  $evWhere = $evW ? 'WHERE ' . implode(' AND ', $evW) : '';
 
  $stW = []; $stP = [];
@@ -21,23 +21,23 @@ if ($from) { $stW[] = 'a.attendance_date >= ?'; $stP[] = $from; }
 if ($to)   { $stW[] = 'a.attendance_date <= ?'; $stP[] = $to; }
 if ($event) { $stW[] = 'a.event_id = ?'; $stP[] = $event; }
 if ($student !== '') { $like = "%$student%"; $stW[] = '(s.student_id LIKE ? OR s.first_name LIKE ? OR s.last_name LIKE ?)'; array_push($stP, $like, $like, $like); }
-if ($course) { $stW[] = 's.course = ?'; $stP[] = $course; }
+if ($program) { $stW[] = 's.program = ?'; $stP[] = $program; }
 if ($year) { $stW[] = 's.year_level = ?'; $stP[] = $year; }
  $stWhere = $stW ? 'WHERE ' . implode(' AND ', $stW) : '';
 
 if (($_GET['export'] ?? '') === 'csv') {
     if ($report === 'student') {
-        $data = array_map(fn($r) => [$r['student_id'], $r['name'], $r['course'], $r['total'], $r['p'], $r['l'], $r['x'], $r['ab'], round(($r['p'] + $r['l']) / max(1, $r['total']) * 100, 1) . '%'],
-            rows("SELECT s.student_id, CONCAT(s.last_name, ', ', s.first_name) name, s.course,
+        $data = array_map(fn($r) => [$r['student_id'], $r['name'], $r['program'], $r['total'], $r['p'], $r['l'], $r['x'], $r['ab'], round(($r['p'] + $r['l']) / max(1, $r['total']) * 100, 1) . '%'],
+            rows("SELECT s.student_id, CONCAT(s.last_name, ', ', s.first_name) name, s.program,
                          COUNT(a.id) total, SUM(a.status='Present') p, SUM(a.status='Late') l, SUM(a.status='Excused') x, SUM(a.status='Absent') ab
                   FROM students s LEFT JOIN attendance a ON a.student_id = s.id $stWhere
                   GROUP BY s.id HAVING total > 0 ORDER BY s.last_name", $stP));
-        export_csv('student_attendance_report.csv', ['Student ID','Student','Course','Total Events','Present','Late','Excused','Absent','Attendance Rate'], $data);
+        export_csv('student_attendance_report.csv', ['Student ID','Student','Program','Total Events','Present','Late','Excused','Absent','Attendance Rate'], $data);
     } elseif ($report === 'summary') {
-        $data = array_map(fn($r) => [$r['course'], $r['total'], $r['p'], $r['l'], $r['x'], $r['ab'], round(($r['p'] + $r['l']) / max(1, $r['total']) * 100, 1) . '%'],
-            rows("SELECT s.course, COUNT(a.id) total, SUM(a.status='Present') p, SUM(a.status='Late') l, SUM(a.status='Excused') x, SUM(a.status='Absent') ab
-                  FROM attendance a JOIN students s ON s.id = a.student_id $stWhere GROUP BY s.course ORDER BY s.course", $stP));
-        export_csv('attendance_summary_by_course.csv', ['Course','Records','Present','Late','Excused','Absent','Rate'], $data);
+        $data = array_map(fn($r) => [$r['program'], $r['total'], $r['p'], $r['l'], $r['x'], $r['ab'], round(($r['p'] + $r['l']) / max(1, $r['total']) * 100, 1) . '%'],
+            rows("SELECT s.program, COUNT(a.id) total, SUM(a.status='Present') p, SUM(a.status='Late') l, SUM(a.status='Excused') x, SUM(a.status='Absent') ab
+                  FROM attendance a JOIN students s ON s.id = a.student_id $stWhere GROUP BY s.program ORDER BY s.program", $stP));
+        export_csv('attendance_summary_by_program.csv', ['Program','Records','Present','Late','Excused','Absent','Rate'], $data);
     } else {
         $data = array_map(fn($r) => [$r['event_name'], $r['event_date'], $r['registered'], $r['p'], $r['l'], $r['x'], $r['ab'], $r['total'], round(($r['p'] + $r['l']) / max(1, $r['total']) * 100, 1) . '%'],
             rows("SELECT e.event_name, e.event_date,
@@ -54,25 +54,25 @@ if (($_GET['export'] ?? '') === 'csv') {
         COUNT(a.id) total, SUM(a.status='Present') p, SUM(a.status='Late') l, SUM(a.status='Excused') x, SUM(a.status='Absent') ab
         FROM events e LEFT JOIN attendance a ON a.event_id = e.id $attJoin $evWhere
         GROUP BY e.id ORDER BY e.event_date DESC", $evP);
- $studentRows = rows("SELECT s.student_id, CONCAT(s.last_name, ', ', s.first_name) name, s.course, s.year_level,
+ $studentRows = rows("SELECT s.student_id, CONCAT(s.last_name, ', ', s.first_name) name, s.program, s.year_level,
         COUNT(a.id) total, SUM(a.status='Present') p, SUM(a.status='Late') l, SUM(a.status='Excused') x, SUM(a.status='Absent') ab
         FROM students s LEFT JOIN attendance a ON a.student_id = s.id $stWhere
         GROUP BY s.id HAVING total > 0 ORDER BY s.last_name", $stP);
- $courseRows = rows("SELECT s.course, COUNT(a.id) total, SUM(a.status='Present') p, SUM(a.status='Late') l, SUM(a.status='Excused') x, SUM(a.status='Absent') ab
-        FROM attendance a JOIN students s ON s.id = a.student_id $stWhere GROUP BY s.course ORDER BY s.course", $stP);
+ $programRows = rows("SELECT s.program, COUNT(a.id) total, SUM(a.status='Present') p, SUM(a.status='Late') l, SUM(a.status='Excused') x, SUM(a.status='Absent') ab
+        FROM attendance a JOIN students s ON s.id = a.student_id $stWhere GROUP BY s.program ORDER BY s.program", $stP);
  $sumTotal = array_sum(array_column($eventRows, 'total'));
  $eventList = rows('SELECT id, event_name FROM events ORDER BY event_date DESC');
- $courses = rows('SELECT DISTINCT course FROM students ORDER BY course');
- $reportLabels = ['event' => 'Event Attendance Report', 'student' => 'Student Attendance Report', 'summary' => 'Attendance Summary by Course'];
+ $programs = rows('SELECT DISTINCT program FROM students ORDER BY program');
+ $reportLabels = ['event' => 'Event Attendance Report', 'student' => 'Student Attendance Report', 'summary' => 'Attendance Summary by Program'];
  $filterBits = [];
 if ($from) $filterBits[] = 'From ' . d_fmt($from);
 if ($to) $filterBits[] = 'To ' . d_fmt($to);
 if ($event) { foreach ($eventList as $ev) { if ((int)$ev['id'] === $event) $filterBits[] = 'Event: ' . $ev['event_name']; } }
 if ($student !== '') $filterBits[] = 'Student: ' . $student;
-if ($course) $filterBits[] = 'Course: ' . $course;
+if ($program) $filterBits[] = 'Program: ' . $program;
 if ($year) $filterBits[] = 'Year: ' . $year;
  $page_title = 'Attendance Reports';
-require_once __DIR__ . '/../includes/header.php';
+require_once __DIR__ . '/../src/header.php';
 ?>
 
 <style>
@@ -112,9 +112,9 @@ require_once __DIR__ . '/../includes/header.php';
         <?php foreach ($eventList as $ev): ?><option value="<?= $ev['id'] ?>" <?= $event === (int)$ev['id'] ? 'selected' : '' ?>><?= e($ev['event_name']) ?></option><?php endforeach; ?></select></div>
     <div class="col-6 col-md-2"><label class="form-label small fw-semibold">Student</label>
       <input type="text" name="student" class="form-control form-control-sm" placeholder="ID or name" value="<?= e($student) ?>"></div>
-    <div class="col-6 col-md-1"><label class="form-label small fw-semibold">Course</label>
-      <select name="course" class="form-select form-select-sm"><option value="">All</option>
-        <?php foreach ($courses as $c): ?><option value="<?= e($c['course']) ?>" <?= $course === $c['course'] ? 'selected' : '' ?>><?= e($c['course']) ?></option><?php endforeach; ?></select></div>
+    <div class="col-6 col-md-1"><label class="form-label small fw-semibold">Program</label>
+      <select name="program" class="form-select form-select-sm"><option value="">All</option>
+        <?php foreach ($programs as $c): ?><option value="<?= e($c['program']) ?>" <?= $program === $c['program'] ? 'selected' : '' ?>><?= e($c['program']) ?></option><?php endforeach; ?></select></div>
     <div class="col-6 col-md-1"><label class="form-label small fw-semibold">Year</label>
       <select name="year" class="form-select form-select-sm"><option value="0">All</option>
         <?php for ($y = 1; $y <= 5; $y++): ?><option value="<?= $y ?>" <?= $year === $y ? 'selected' : '' ?>><?= $y ?></option><?php endfor; ?></select></div>
@@ -125,10 +125,11 @@ require_once __DIR__ . '/../includes/header.php';
 <ul class="nav nav-tabs flex-wrap mb-3 no-print">
   <li class="nav-item"><a class="nav-link <?= $report === 'event' ? 'active' : '' ?>" href="<?= u('attendance/reports.php?report=event') ?>">Event Attendance</a></li>
   <li class="nav-item"><a class="nav-link <?= $report === 'student' ? 'active' : '' ?>" href="<?= u('attendance/reports.php?report=student') ?>">Student Attendance</a></li>
-  <li class="nav-item"><a class="nav-link <?= $report === 'summary' ? 'active' : '' ?>" href="<?= u('attendance/reports.php?report=summary') ?>">Summary by Course</a></li>
-  <li class="ms-lg-auto flex-grow-1 flex-lg-grow-0 d-flex flex-column flex-sm-row gap-2 align-items-stretch align-items-sm-center justify-content-sm-end pt-2 pt-lg-0 pb-1">
-    <button type="button" class="btn btn-navy btn-sm text-nowrap" onclick="window.print()"><i class="bi bi-printer"></i> Print / Save as PDF</button>
-    <a class="btn btn-orange btn-sm text-nowrap" href="<?= u('attendance/reports.php?report=' . $report . '&export=csv&' . http_build_query(array_filter(['from'=>$from,'to'=>$to,'event'=>$event ?: '','student'=>$student,'course'=>$course,'year'=>$year ?: '']))) ?>"><i class="bi bi-download"></i> Export CSV</a>
+  <li class="nav-item"><a class="nav-link <?= $report === 'summary' ? 'active' : '' ?>" href="<?= u('attendance/reports.php?report=summary') ?>">Summary by Program</a></li>
+  <li class="ms-lg-auto flex-grow-1 flex-lg-grow-0 pt-2 pt-lg-0 pb-1">
+    <div class="tool-group justify-content-sm-end">
+      <?= tool_link(u('attendance/reports.php?report=' . $report . '&export=csv&' . http_build_query(array_filter(['from'=>$from,'to'=>$to,'event'=>$event ?: '','student'=>$student,'program'=>$program,'year'=>$year ?: '']))), 'Export CSV') ?>
+    </div>
   </li>
 </ul>
 
@@ -154,12 +155,12 @@ require_once __DIR__ . '/../includes/header.php';
 <div class="card section-card mb-3">
   <div class="card-header"><i class="bi bi-mortarboard me-2 text-orange"></i><strong>Student Attendance Report</strong></div>
   <div class="table-responsive"><table class="table table-sm table-hover align-middle mb-0 report-table">
-    <thead><tr><th>Student ID</th><th>Student</th><th>Course</th><th class="text-center">Total Events</th><th class="text-center">Present</th><th class="text-center">Late</th><th class="text-center">Excused</th><th class="text-center">Absent</th><th class="text-center">Attendance Rate</th></tr></thead>
+    <thead><tr><th>Student ID</th><th>Student</th><th>Program</th><th class="text-center">Total Events</th><th class="text-center">Present</th><th class="text-center">Late</th><th class="text-center">Excused</th><th class="text-center">Absent</th><th class="text-center">Attendance Rate</th></tr></thead>
     <tbody>
     <?php if (!$studentRows): ?><tr><td colspan="9" class="text-center text-muted small py-4">No data for the selected filters.</td></tr><?php endif; ?>
     <?php foreach ($studentRows as $r): ?>
       <tr><td class="small fw-semibold text-navy text-nowrap"><?= e($r['student_id']) ?></td><td class="small"><?= e($r['name']) ?></td>
-          <td class="small text-nowrap"><?= e($r['course']) ?> <?= (int)$r['year_level'] ?></td><td class="small text-center"><?= (int)$r['total'] ?></td>
+          <td class="small text-nowrap"><?= e($r['program']) ?> <?= (int)$r['year_level'] ?></td><td class="small text-center"><?= (int)$r['total'] ?></td>
           <td class="small text-center text-success fw-semibold"><?= (int)$r['p'] ?></td><td class="small text-center text-warning fw-semibold"><?= (int)$r['l'] ?></td>
           <td class="small text-center"><?= (int)$r['x'] ?></td><td class="small text-center text-danger fw-semibold"><?= (int)$r['ab'] ?></td>
           <td class="small text-center fw-bold text-navy"><?= rate((int)$r['p'] + (int)$r['l'], (int)$r['total']) ?></td></tr>
@@ -170,20 +171,20 @@ require_once __DIR__ . '/../includes/header.php';
 
 <?php else: ?>
 <div class="row g-3 mb-3">
-  <?php $tot = ['p'=>0,'l'=>0,'x'=>0,'ab'=>0]; foreach ($courseRows as $c) { foreach (['p','l','x','ab'] as $k) $tot[$k] += (int)$c[$k]; } ?>
+  <?php $tot = ['p'=>0,'l'=>0,'x'=>0,'ab'=>0]; foreach ($programRows as $c) { foreach (['p','l','x','ab'] as $k) $tot[$k] += (int)$c[$k]; } ?>
   <?php foreach ([['Total Records', $sumTotal],['Present', $tot['p']],['Late', $tot['l']],['Attendance Rate', rate($tot['p'] + $tot['l'], $sumTotal)]] as [$l,$v]): ?>
   <div class="col-6 col-md-3"><div class="card stat-card h-100"><div class="card-body py-2 px-3">
     <div class="stat-value"><?= $v ?></div><div class="stat-label"><?= $l ?></div></div></div></div>
   <?php endforeach; ?>
 </div>
 <div class="card section-card mb-3">
-  <div class="card-header"><i class="bi bi-pie-chart me-2 text-orange"></i><strong>Attendance Summary by Course</strong></div>
+  <div class="card-header"><i class="bi bi-pie-chart me-2 text-orange"></i><strong>Attendance Summary by Program</strong></div>
   <div class="table-responsive"><table class="table table-sm table-hover align-middle mb-0 report-table">
-    <thead><tr><th>Course</th><th class="text-center">Records</th><th class="text-center">Present</th><th class="text-center">Late</th><th class="text-center">Excused</th><th class="text-center">Absent</th><th class="text-center">Rate</th></tr></thead>
+    <thead><tr><th>Program</th><th class="text-center">Records</th><th class="text-center">Present</th><th class="text-center">Late</th><th class="text-center">Excused</th><th class="text-center">Absent</th><th class="text-center">Rate</th></tr></thead>
     <tbody>
-    <?php if (!$courseRows): ?><tr><td colspan="7" class="text-center text-muted small py-4">No data for the selected filters.</td></tr><?php endif; ?>
-    <?php foreach ($courseRows as $r): ?>
-      <tr><td class="small fw-semibold"><?= e($r['course']) ?></td><td class="small text-center"><?= (int)$r['total'] ?></td>
+    <?php if (!$programRows): ?><tr><td colspan="7" class="text-center text-muted small py-4">No data for the selected filters.</td></tr><?php endif; ?>
+    <?php foreach ($programRows as $r): ?>
+      <tr><td class="small fw-semibold"><?= e($r['program']) ?></td><td class="small text-center"><?= (int)$r['total'] ?></td>
           <td class="small text-center text-success"><?= (int)$r['p'] ?></td><td class="small text-center text-warning"><?= (int)$r['l'] ?></td>
           <td class="small text-center"><?= (int)$r['x'] ?></td><td class="small text-center text-danger"><?= (int)$r['ab'] ?></td>
           <td class="small text-center fw-bold text-navy"><?= rate((int)$r['p'] + (int)$r['l'], (int)$r['total']) ?></td></tr>
@@ -192,4 +193,4 @@ require_once __DIR__ . '/../includes/header.php';
   </table></div>
 </div>
 <?php endif; ?>
-<?php require_once __DIR__ . '/../includes/footer.php'; ?>
+<?php require_once __DIR__ . '/../src/footer.php'; ?>

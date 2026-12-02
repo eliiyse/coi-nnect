@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../src/auth.php';
 require_permission('reports.audit');
 
 $isDate = function ($v) { return is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) && strtotime($v) !== false; };
@@ -50,7 +50,7 @@ $qs = http_build_query(array_filter(['export' => 'csv', 'from' => $from, 'to' =>
 $rangeLabel = ($from || $to) ? (($from ? d_fmt($from) : 'Start') . ' – ' . ($to ? d_fmt($to) : 'Present')) : 'All dates';
 
 $page_title = 'Audit Reports';
-require_once __DIR__ . '/../includes/header.php';
+require_once __DIR__ . '/../src/header.php';
 ?>
 <style>
 .dx { --dx-navy:#0B1F3A; --dx-orange:#F28C28; --dx-ink:#0e1a2e; --dx-muted:#6b7a90; --dx-line:rgba(11,31,58,.08); --dx-radius:14px; color:var(--dx-ink); }
@@ -144,10 +144,9 @@ require_once __DIR__ . '/../includes/header.php';
     <h2>Audit Reports</h2>
     <p>Review the financial verification trail and export it for your records.</p>
   </div>
-  <div class="dx-actions">
-    <a class="dx-btn dx-btn-outline" href="<?= u('audit/logs.php?export=csv') ?>"><i class="bi bi-download"></i> Activity Logs CSV</a>
-    <a class="dx-btn dx-btn-outline" href="<?= u('audit/reports.php?' . $qs) ?>"><i class="bi bi-filetype-csv"></i> Audit Report CSV</a>
-    <button type="button" class="dx-btn dx-btn-navy" onclick="window.print()"><i class="bi bi-printer"></i> Print</button>
+  <div class="dx-actions tool-group">
+    <?= tool_link(u('audit/logs.php?export=csv'), 'Activity Logs CSV') ?>
+    <?= tool_link(u('audit/reports.php?' . $qs), 'Audit Report CSV') ?>
   </div>
 </div>
 
@@ -220,4 +219,4 @@ require_once __DIR__ . '/../includes/header.php';
 </div>
 
 </div>
-<?php require_once __DIR__ . '/../includes/footer.php'; ?>
+<?php require_once __DIR__ . '/../src/footer.php'; ?>

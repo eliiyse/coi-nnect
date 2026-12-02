@@ -1,6 +1,11 @@
 <?php
-require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../src/auth.php';
 require_permission('system.manage');
+
+const RO_OTP_TTL = 600;
+const RO_OTP_COOLDOWN = 60;
+const RO_OTP_TRIES = 5;
+const RO_OTP_MAX_SENDS = 5;
 
 function rollover_norm($v) {
     $v = mb_strtolower(trim(preg_replace('/\s+/', ' ', (string)$v)));
@@ -16,6 +21,72 @@ function rollover_attempts($key) {
 function rollover_store($key, $value) {
     db()->prepare('INSERT INTO system_settings (setting_key, setting_value) VALUES (?,?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)')
        ->execute([$key, $value]);
+}
+
+function rollover_json(bool $ok, string $message, array $extra = []): void {
+    header('Content-Type: application/json');
+    header('Cache-Control: no-store');
+    echo json_encode(['ok' => $ok, 'message' => $message] + $extra);
+    exit;
+}
+
+function rollover_mask(string $email): string {
+    $parts = explode('@', $email, 2);
+    $local = $parts[0];
+    return substr($local, 0, 1) . str_repeat('*', max(2, strlen($local) - 1)) . '@' . ($parts[1] ?? '');
+}
+
+function rollover_mail_target(): ?string {
+    if (!is_file(__DIR__ . '/../../config/mail.php')) {
+        return null;
+    }
+    require_once __DIR__ . '/../src/mailer.php';
+    $to = defined('BACKUP_OTP_TO') ? (string)BACKUP_OTP_TO : '';
+    return filter_var($to, FILTER_VALIDATE_EMAIL) ? $to : null;
+}
+
+function rollover_otp_issue(): string {
+    $code = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+    $salt = bin2hex(random_bytes(16));
+    $uid = (int)($_SESSION['user_id'] ?? 0);
+    $_SESSION['ro_otp'] = [
+        'uid' => $uid,
+        'salt' => $salt,
+        'hash' => hash_hmac('sha256', $code, $salt . '|rollover|' . $uid),
+        'exp' => time() + RO_OTP_TTL,
+        'tries' => 0,
+    ];
+    return $code;
+}
+
+function rollover_otp_verify(string $code): bool {
+    $o = $_SESSION['ro_otp'] ?? null;
+    if (!is_array($o) || !preg_match('/^\d{6}$/', $code)) {
+        return false;
+    }
+    if (time() > $o['exp'] || $o['tries'] >= RO_OTP_TRIES) {
+        unset($_SESSION['ro_otp']);
+        return false;
+    }
+    if ($o['uid'] !== (int)($_SESSION['user_id'] ?? 0)) {
+        return false;
+    }
+    $_SESSION['ro_otp']['tries']++;
+    $calc = hash_hmac('sha256', $code, $o['salt'] . '|rollover|' . $o['uid']);
+    if (hash_equals($o['hash'], $calc)) {
+        unset($_SESSION['ro_otp']);
+        return true;
+    }
+    return false;
+}
+
+function rollover_otp_mail(string $code): string {
+    return '<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;padding:24px;border:1px solid #e8ebf0;border-radius:12px">'
+        . '<h2 style="margin:0 0 8px;color:#14213d">COI-Nnect verification code</h2>'
+        . '<p style="color:#555;font-size:14px">Use this code to close the current semester and open the next one. It expires in ' . (int)(RO_OTP_TTL / 60) . ' minutes and works only once.</p>'
+        . '<div style="font-size:34px;font-weight:700;letter-spacing:8px;text-align:center;background:#f6f7f9;border-radius:10px;padding:16px;margin:16px 0;color:#f26b1d">' . e($code) . '</div>'
+        . '<p style="color:#777;font-size:12px">Requested by ' . e($_SESSION['username'] ?? 'unknown') . ' from IP ' . e($_SERVER['REMOTE_ADDR'] ?? 'unknown') . ' on ' . e(date('Y-m-d H:i:s')) . '. If this was not you, change your password immediately and never share this code.</p>'
+        . '</div>';
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'dismiss_banner') {
@@ -37,6 +108,50 @@ $maxFails    = 3;
 $lockSeconds = 900;
 $challengeTtl = 600;
 $failKey     = 'rollover_fail_' . (int)$_SESSION['user_id'];
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'send_otp') {
+    verify_csrf();
+
+    [$fails, $lastFail] = rollover_attempts($failKey);
+    if ($fails >= $maxFails && $lastFail > time() - $lockSeconds) {
+        rollover_json(false, 'Rollover is temporarily locked after too many failed verifications. Try again in ' . (int)ceil(($lastFail + $lockSeconds - time()) / 60) . ' minute(s).');
+    }
+    if ($lastFail <= time() - $lockSeconds) $fails = 0;
+
+    $storedHash = (string)scalar('SELECT password FROM users WHERE id = ?', [$_SESSION['user_id']]);
+    if ($storedHash === '' || !password_verify((string)($_POST['password'] ?? ''), $storedHash)) {
+        $fails++;
+        rollover_store($failKey, $fails . ':' . time());
+        log_activity('Semester rollover denied', 'System', 0, ($_SESSION['username'] ?? 'unknown') . ' entered a wrong password before requesting a rollover code from IP ' . ($_SERVER['REMOTE_ADDR'] ?? 'unknown') . '. Failed attempt ' . $fails . ' of ' . $maxFails . '.');
+        if ($fails >= $maxFails) {
+            notify('admin', null, 'Rollover locked', 'Semester rollover was locked for ' . (int)($lockSeconds / 60) . ' minutes after ' . $maxFails . ' failed verifications by ' . ($_SESSION['username'] ?? 'unknown') . '.', 'bi-shield-exclamation', 'system/rollover.php');
+            rollover_json(false, 'Your password is incorrect. Rollover is now locked for ' . (int)($lockSeconds / 60) . ' minutes.');
+        }
+        rollover_json(false, 'Your password is incorrect. ' . ($maxFails - $fails) . ' attempt(s) remaining before a ' . (int)($lockSeconds / 60) . '-minute lockout.');
+    }
+
+    $sent = array_values(array_filter((array)($_SESSION['ro_sends'] ?? []), fn($t) => (int)$t > time() - 3600));
+    $wait = $sent ? RO_OTP_COOLDOWN - (time() - max($sent)) : 0;
+    if ($wait > 0) {
+        rollover_json(false, 'Please wait ' . $wait . ' seconds before requesting another code.', ['wait' => $wait]);
+    }
+    if (count($sent) >= RO_OTP_MAX_SENDS) {
+        rollover_json(false, 'Too many codes requested. Please try again in a while.');
+    }
+    $to = rollover_mail_target();
+    if ($to === null) {
+        rollover_json(false, 'Email is not set up yet. Set the MAIL_* values in your .env file first.');
+    }
+    $code = rollover_otp_issue();
+    if (!send_mail($to, 'COI-Nnect verification code', rollover_otp_mail($code), 'Your COI-Nnect verification code is ' . $code . '. It expires in ' . (int)(RO_OTP_TTL / 60) . ' minutes.')) {
+        unset($_SESSION['ro_otp']);
+        rollover_json(false, 'The email could not be sent. Please check the mail settings.');
+    }
+    $sent[] = time();
+    $_SESSION['ro_sends'] = $sent;
+    log_activity('Rollover verification code sent', 'System', 0, 'Sent to ' . rollover_mask($to));
+    rollover_json(true, 'A code was sent to ' . rollover_mask($to) . '. It expires in ' . (int)(RO_OTP_TTL / 60) . ' minutes.', ['wait' => RO_OTP_COOLDOWN]);
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'rollover') {
     verify_csrf();
@@ -74,7 +189,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'rollo
     $passOk = $storedHash !== '' && password_verify((string)($_POST['password'] ?? ''), $storedHash);
     if (!$passOk) $reasons[] = 'incorrect password';
 
+    if (!rollover_otp_verify((string)($_POST['otp'] ?? ''))) $reasons[] = 'incorrect or expired email code';
+
     if ($reasons) {
+        unset($_SESSION['ro_otp']);
         $fails++;
         rollover_store($failKey, $fails . ':' . time());
         log_activity('Semester rollover denied', 'System', 0, ($_SESSION['username'] ?? 'unknown') . ' failed verification while attempting to close ' . $fromSem . ' AY ' . $fromAy . ' (' . implode('; ', $reasons) . ') from IP ' . ($_SERVER['REMOTE_ADDR'] ?? 'unknown') . '. Failed attempt ' . $fails . ' of ' . $maxFails . '.');
@@ -180,7 +298,7 @@ if (!$locked) {
 }
 
 $page_title = 'Semester Rollover';
-require_once __DIR__ . '/../includes/header.php';
+require_once __DIR__ . '/../src/header.php';
 ?>
 <div class="row g-3">
   <div class="col-lg-7">
@@ -277,12 +395,18 @@ require_once __DIR__ . '/../includes/header.php';
               <label class="form-label small mb-1" for="rolloverPass">Your password</label>
               <input type="password" class="form-control" id="rolloverPass" name="password" autocomplete="current-password" required disabled>
             </div>
+            <div class="mb-2" data-otp>
+              <button type="button" class="btn btn-outline-navy btn-sm mb-2" data-otp-send><i class="bi bi-envelope-check"></i> Email me a code</button>
+              <div class="small mb-2 d-none" data-otp-status></div>
+              <label class="form-label small mb-1" for="rolloverOtp">6-digit code</label>
+              <input type="text" class="form-control" id="rolloverOtp" name="otp" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="one-time-code" placeholder="Enter the code from your email" required disabled>
+            </div>
             <div class="mb-3">
               <label class="form-label small mb-1" for="rolloverConfirm">Type <strong>CLOSE</strong> to confirm</label>
               <input type="text" class="form-control" id="rolloverConfirm" name="confirm_text" autocomplete="off" required pattern="CLOSE" title="Type CLOSE in capital letters" disabled>
             </div>
 
-            <div class="xsmall text-muted mb-3"><i class="bi bi-info-circle me-1"></i>Questions expire in 10 minutes. After <?= (int)$maxFails ?> failed attempts rollover locks for <?= (int)($lockSeconds / 60) ?> minutes<?= $fails > 0 ? ' — ' . ($maxFails - $fails) . ' attempt(s) left' : '' ?>.</div>
+            <div class="xsmall text-muted mb-3"><i class="bi bi-info-circle me-1"></i>Questions and the emailed code expire in 10 minutes. After <?= (int)$maxFails ?> failed attempts rollover locks for <?= (int)($lockSeconds / 60) ?> minutes<?= $fails > 0 ? ' — ' . ($maxFails - $fails) . ' attempt(s) left' : '' ?>.</div>
 
             <div class="d-flex gap-2">
               <button type="button" class="btn btn-outline-secondary" id="rolloverCancel">Cancel</button>
@@ -310,8 +434,8 @@ require_once __DIR__ . '/../includes/header.php';
         <div class="border-top pt-3 mb-3">
           <div class="fw-semibold text-navy mb-2"><i class="bi bi-shield-check me-1 text-orange"></i>Safeguards</div>
           <ul class="ps-3 mb-0">
-            <li class="mb-1">Two acknowledgements, three randomized questions, your password, and the word CLOSE are all required.</li>
-            <li class="mb-1">Each set of questions is single-use and expires after 10 minutes.</li>
+            <li class="mb-1">Two acknowledgements, three randomized questions, your password, a one-time code sent to your email, and the word CLOSE are all required.</li>
+            <li class="mb-1">Each set of questions and each emailed code is single-use and expires after 10 minutes.</li>
             <li class="mb-1">Failed attempts are logged with your IP and lock rollover after <?= (int)$maxFails ?> tries.</li>
             <li>The whole change runs as one transaction — if anything fails, nothing is applied.</li>
           </ul>
@@ -331,11 +455,50 @@ require_once __DIR__ . '/../includes/header.php';
   var confirmBox = document.getElementById('rolloverConfirm');
   var fields = Array.prototype.slice.call(box.querySelectorAll('input, select'));
 
+  var form = document.getElementById('rolloverForm');
+  var pass = document.getElementById('rolloverPass');
+  var sendBtn = box.querySelector('[data-otp-send]');
+  var status = box.querySelector('[data-otp-status]');
+  var sendLabel = sendBtn.innerHTML;
+  var timer = null;
+
   function ready() {
     return fields.every(function (f) {
       if (f.type === 'checkbox') return f.checked;
+      if (f.name === 'otp') return /^\d{6}$/.test(f.value.trim());
       return f.value.trim() !== '';
     }) && confirmBox.value.trim() === 'CLOSE';
+  }
+
+  function say(msg, good) {
+    status.textContent = msg;
+    status.className = 'small mb-2 ' + (good ? 'text-success' : 'text-danger');
+  }
+
+  function resetSend() {
+    if (timer) { clearInterval(timer); timer = null; }
+    sendBtn.disabled = false;
+    sendBtn.innerHTML = sendLabel;
+    status.textContent = '';
+    status.className = 'small mb-2 d-none';
+  }
+
+  function lockSend(sec) {
+    var left = sec;
+    if (timer) clearInterval(timer);
+    sendBtn.disabled = true;
+    sendBtn.textContent = 'Resend in ' + left + 's';
+    timer = setInterval(function () {
+      left--;
+      if (left <= 0) {
+        clearInterval(timer);
+        timer = null;
+        sendBtn.disabled = false;
+        sendBtn.innerHTML = '<i class="bi bi-envelope-check"></i> Resend code';
+      } else {
+        sendBtn.textContent = 'Resend in ' + left + 's';
+      }
+    }, 1000);
   }
 
   function check() { submit.disabled = !ready(); }
@@ -350,6 +513,7 @@ require_once __DIR__ . '/../includes/header.php';
         else f.value = '';
       }
     });
+    if (!open) resetSend();
     check();
     if (open) fields[0].focus();
   }
@@ -358,6 +522,28 @@ require_once __DIR__ . '/../includes/header.php';
   cancel.addEventListener('click', function () { setOpen(false); });
   box.addEventListener('input', check);
   box.addEventListener('change', check);
+
+  sendBtn.addEventListener('click', function () {
+    if (!pass.value) { say('Enter your password first.', false); pass.focus(); return; }
+    var fd = new FormData();
+    fd.append('_token', form.elements._token.value);
+    fd.append('action', 'send_otp');
+    fd.append('password', pass.value);
+    sendBtn.disabled = true;
+    sendBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Sending…';
+    fetch(window.location.href, { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        say(d.message || 'Something went wrong.', !!d.ok);
+        if (d.wait) { lockSend(d.wait); } else { sendBtn.disabled = false; sendBtn.innerHTML = sendLabel; }
+        if (d.ok) document.getElementById('rolloverOtp').focus();
+      })
+      .catch(function () {
+        say('Could not send the code. Please refresh the page and try again.', false);
+        sendBtn.disabled = false;
+        sendBtn.innerHTML = sendLabel;
+      });
+  });
 })();
 </script>
-<?php require_once __DIR__ . '/../includes/footer.php'; ?>
+<?php require_once __DIR__ . '/../src/footer.php'; ?>

@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../src/auth.php';
 require_permission('finance.view');
  $canManage = can('finance.manage');
 
@@ -194,7 +194,7 @@ if ($showPlan) {
     $planFunds = max($planIncome, $planFees);
 }
  $page_title = 'Budgets';
-require_once __DIR__ . '/../includes/header.php';
+require_once __DIR__ . '/../src/header.php';
 ?>
 
 <div class="card section-card mb-3"><div class="card-body py-2">
@@ -441,41 +441,96 @@ require_once __DIR__ . '/../includes/header.php';
 <?php endif; ?>
 <?php endif; ?>
 
-<div class="modal fade" id="budgetModal" tabindex="-1"><div class="modal-dialog modal-sm"><div class="modal-content">
-  <form method="post">
-    <?= csrf_field() ?><input type="hidden" name="action" value="save">
-    <div class="modal-header"><h6 class="modal-title" id="bmTitle">Set Budget</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
-    <div class="modal-body">
-      <div class="mb-2"><label class="form-label small fw-semibold">Category</label>
-        <select name="category_id" id="bmCat" class="form-select form-select-sm">
-          <?php foreach ($expenseCats as $c): ?><option value="<?= $c['id'] ?>"><?= e($c['name']) ?></option><?php endforeach; ?>
-        </select></div>
-      <div class="row g-2 mb-2">
-        <div class="col-6"><label class="form-label small fw-semibold">Semester</label>
-          <select name="semester" id="bmSem" class="form-select form-select-sm">
-            <option>1st Semester</option><option>2nd Semester</option>
-          </select></div>
-        <div class="col-6"><label class="form-label small fw-semibold">Academic Year</label>
-          <input type="text" name="academic_year" id="bmAy" class="form-control form-control-sm" placeholder="2026-2027" pattern="\d{4}-\d{4}" required></div>
-      </div>
-      <div><label class="form-label small fw-semibold">Planned Budget (&#8369;)</label>
-        <input type="number" step="0.01" min="0.01" max="9999999.99" name="amount" id="bmAmount" class="form-control form-control-sm" required></div>
-      <div class="xsmall text-muted mt-3">
-        <div class="fw-semibold mb-1"><i class="bi bi-info-circle me-1"></i>Budget rules</div>
-        <ul class="ps-3 mb-0">
-          <li>One budget per category, semester and academic year.</li>
-          <li>Expense categories only; the amount must be more than zero.</li>
-          <li>Cannot be lower than the verified spending already recorded.</li>
-          <li>You get a warning if all budgets together are more than the money expected.</li>
-        </ul>
-      </div>
+<style>
+.mdl-content { border: 0; border-radius: 16px; overflow: hidden; background: #fff; box-shadow: 0 28px 70px rgba(11, 31, 58, .4); }
+.mdl-head { display: grid; grid-template-columns: 44px minmax(0, 1fr) 36px; align-items: center; column-gap: 14px; padding: 18px 18px 18px 22px; background: #0B1F3A; border-bottom: 3px solid #F5821F; }
+.mdl-head-icon { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 12px; background: rgba(245, 130, 31, .16); transition: background-color .15s ease; }
+.mdl-head-icon .bi { font-size: 1.3rem; color: #F5821F !important; }
+.mdl-head-icon.is-danger { background: rgba(220, 53, 69, .2); }
+.mdl-head-icon.is-danger .bi { color: #ff6b7a !important; }
+.mdl-title { margin: 0; font-size: 1.05rem; font-weight: 700; line-height: 1.2; color: #fff; }
+.mdl-sub { margin: 3px 0 0; font-size: .78rem; line-height: 1.3; color: #a9b6c9; }
+.mdl-close { appearance: none; -webkit-appearance: none; box-sizing: border-box; margin: 0; padding: 0; border: 0; font: inherit; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 10px; background: rgba(255, 255, 255, .1); cursor: pointer; transition: background-color .15s ease; }
+.mdl-close .bi { font-size: .95rem; color: #fff !important; }
+.mdl-close:hover { background: rgba(255, 255, 255, .22); }
+.mdl-close:focus-visible { outline: 2px solid #F5821F; outline-offset: 2px; }
+.mdl-body { padding: 22px; }
+.mdl-foot { display: flex; justify-content: flex-end; gap: .5rem; padding: 14px 22px; background: #f8f9fb; border-top: 1px solid #e4e8ee; }
+.mdl-note { display: flex; align-items: flex-start; gap: .65rem; padding: .75rem .9rem; border-radius: 10px; background: #f1f5fb; font-size: .82rem; line-height: 1.4; color: #3a4a63; }
+.mdl-note .bi { margin-top: 1px; color: #0B1F3A; }
+.mdl-rules { margin: 0; padding-left: 1.1rem; }
+.mdl-rules li + li { margin-top: .15rem; }
+.mdl-label { margin-bottom: .4rem; font-size: .85rem; font-weight: 600; color: #0B1F3A; }
+.mdl-body .form-control, .mdl-body .form-select, .mdl-body .input-group-text { padding: .55rem .75rem; border-color: #cfd6e0; border-radius: 10px; font-size: .9rem; }
+.mdl-body .input-group > .form-control { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.mdl-body .input-group > .input-group-text { border-top-right-radius: 0; border-bottom-right-radius: 0; background: #f4f6f9; font-weight: 600; color: #0B1F3A; }
+.mdl-body .form-control:focus, .mdl-body .form-select:focus { border-color: #F5821F; box-shadow: 0 0 0 .2rem rgba(245, 130, 31, .15); }
+.mdl-ref { display: flex; align-items: center; gap: .6rem; margin-bottom: 1.1rem; padding: .7rem .9rem; border: 1px solid #e4e8ee; border-radius: 10px; background: #fafbfd; font-size: .85rem; color: #3a4a63; }
+.mdl-ref .bi { font-size: 1.05rem; color: #F5821F; }
+.mdl-ref strong { color: #0B1F3A; }
+@media (prefers-reduced-motion: reduce) { .mdl-close, .mdl-head-icon { transition: none; } }
+</style>
+
+<div class="modal fade" id="budgetModal" tabindex="-1" aria-labelledby="bmTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content mdl-content">
+      <form method="post">
+        <?= csrf_field() ?><input type="hidden" name="action" value="save">
+        <div class="mdl-head">
+          <span class="mdl-head-icon"><i class="bi bi-wallet2"></i></span>
+          <div>
+            <h6 class="mdl-title" id="bmTitle">Set Budget</h6>
+            <p class="mdl-sub">Plan the spending limit for an expense category</p>
+          </div>
+          <button type="button" class="mdl-close" data-bs-dismiss="modal" aria-label="Close"><i class="bi bi-x-lg"></i></button>
+        </div>
+        <div class="mdl-body">
+          <div class="mb-3">
+            <label class="mdl-label" for="bmCat">Category</label>
+            <select name="category_id" id="bmCat" class="form-select">
+              <?php foreach ($expenseCats as $c): ?><option value="<?= $c['id'] ?>"><?= e($c['name']) ?></option><?php endforeach; ?>
+            </select>
+          </div>
+          <div class="row g-3 mb-3">
+            <div class="col-6">
+              <label class="mdl-label" for="bmSem">Semester</label>
+              <select name="semester" id="bmSem" class="form-select">
+                <option>1st Semester</option><option>2nd Semester</option>
+              </select>
+            </div>
+            <div class="col-6">
+              <label class="mdl-label" for="bmAy">Academic Year</label>
+              <input type="text" name="academic_year" id="bmAy" class="form-control" placeholder="2026-2027" pattern="\d{4}-\d{4}" required>
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="mdl-label" for="bmAmount">Planned Budget</label>
+            <div class="input-group">
+              <span class="input-group-text">&#8369;</span>
+              <input type="number" step="0.01" min="0.01" max="9999999.99" name="amount" id="bmAmount" class="form-control" placeholder="0.00" required>
+            </div>
+          </div>
+          <div class="mdl-note">
+            <i class="bi bi-info-circle"></i>
+            <div>
+              <div class="fw-semibold mb-1">Budget rules</div>
+              <ul class="mdl-rules">
+                <li>One budget per category, semester and academic year.</li>
+                <li>Expense categories only; the amount must be more than zero.</li>
+                <li>Cannot be lower than the verified spending already recorded.</li>
+                <li>You get a warning if all budgets together are more than the money expected.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+        <div class="mdl-foot">
+          <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Cancel</button>
+          <button class="btn btn-orange btn-sm"><i class="bi bi-check-lg me-1"></i>Save Budget</button>
+        </div>
+      </form>
     </div>
-    <div class="modal-footer py-2">
-      <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Cancel</button>
-      <button class="btn btn-orange btn-sm"><i class="bi bi-check-lg"></i> Save Budget</button>
-    </div>
-  </form>
-</div></div></div>
+  </div>
+</div>
 
 <script>
 document.getElementById('budgetModal').addEventListener('show.bs.modal', function (e) {
@@ -488,4 +543,4 @@ document.getElementById('budgetModal').addEventListener('show.bs.modal', functio
   document.getElementById('bmTitle').textContent = b.dataset.cat ? 'Edit Budget' : 'Set Budget';
 });
 </script>
-<?php require_once __DIR__ . '/../includes/footer.php'; ?>
+<?php require_once __DIR__ . '/../src/footer.php'; ?>

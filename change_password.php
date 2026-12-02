@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/includes/auth.php';
+require_once __DIR__ . '/src/auth.php';
 require_login();
 $user = current_user();
 $errors = [];
@@ -10,7 +10,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $new = $_POST['new'] ?? '';
     $confirm = $_POST['confirm'] ?? '';
     if (!password_verify($current, $user['password'])) $errors[] = 'Your current password is incorrect.';
-    elseif (strlen($new) < 6)                            $errors[] = 'The new password must be at least 6 characters.';
+    elseif (password_problem($new) !== null)              $errors[] = password_problem($new);
     elseif ($new === $current)                           $errors[] = 'The new password must be different from the current one.';
     elseif ($new !== $confirm)                           $errors[] = 'The new passwords do not match.';
     else {
@@ -24,7 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $page_title = 'Change Password';
-require_once __DIR__ . '/includes/header.php';
+require_once __DIR__ . '/src/header.php';
 ?>
 <style>
 .pw-field { position: relative; }
@@ -71,7 +71,7 @@ require_once __DIR__ . '/includes/header.php';
         <div class="mb-3">
           <label class="form-label small fw-semibold" for="pwNew">New password</label>
           <div class="pw-field">
-            <input type="password" id="pwNew" name="new" class="form-control" minlength="6" autocomplete="new-password" required>
+            <input type="password" id="pwNew" name="new" class="form-control" minlength="8" pattern="(?=.*[A-Za-z])(?=.*\d).{8,}" title="At least 8 characters with letters and numbers" autocomplete="new-password" required>
             <button type="button" class="pw-eye" data-pw-toggle="pwNew" aria-label="Show password"><i class="bi bi-eye"></i></button>
           </div>
           <div class="d-flex align-items-center gap-2 mt-2">
@@ -79,7 +79,7 @@ require_once __DIR__ . '/includes/header.php';
             <span class="xsmall fw-semibold text-muted" id="pwLabel" style="min-width:48px;text-align:right">&nbsp;</span>
           </div>
           <div class="d-flex flex-wrap gap-2 mt-3">
-            <span class="pw-rule" data-rule="len"><i class="bi bi-check2"></i>6+ characters</span>
+            <span class="pw-rule" data-rule="len"><i class="bi bi-check2"></i>8+ characters</span>
             <span class="pw-rule" data-rule="diff"><i class="bi bi-check2"></i>Not your current one</span>
             <span class="pw-rule" data-rule="mix"><i class="bi bi-check2"></i>Letters &amp; numbers</span>
           </div>
@@ -88,7 +88,7 @@ require_once __DIR__ . '/includes/header.php';
         <div class="mb-4">
           <label class="form-label small fw-semibold" for="pwConfirm">Confirm new password</label>
           <div class="pw-field">
-            <input type="password" id="pwConfirm" name="confirm" class="form-control" minlength="6" autocomplete="new-password" required>
+            <input type="password" id="pwConfirm" name="confirm" class="form-control" minlength="8" autocomplete="new-password" required>
             <button type="button" class="pw-eye" data-pw-toggle="pwConfirm" aria-label="Show password"><i class="bi bi-eye"></i></button>
           </div>
           <div class="xsmall mt-2" id="pwMatch" style="min-height:1rem">&nbsp;</div>
@@ -125,7 +125,7 @@ require_once __DIR__ . '/includes/header.php';
 
   function update() {
     var v = nw.value, score = 0;
-    var len = v.length >= 6, diff = v !== '' && v !== cur.value, mix = /[A-Za-z]/.test(v) && /[^A-Za-z]/.test(v);
+    var len = v.length >= 8, diff = v !== '' && v !== cur.value, mix = /[A-Za-z]/.test(v) && /\d/.test(v);
     if (len) score++;
     if (v.length >= 10) score++;
     if (mix) score++;
@@ -150,4 +150,4 @@ require_once __DIR__ . '/includes/header.php';
   update();
 })();
 </script>
-<?php require_once __DIR__ . '/includes/footer.php'; ?>
+<?php require_once __DIR__ . '/src/footer.php'; ?>
