@@ -23,7 +23,7 @@ if (empty($_SESSION['user_id'])) redirect(u('login.php'));
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Libre+Franklin:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-<link href="<?= u('assets/css/style.css') ?>?v=<?= (int)@filemtime(__DIR__ . '/../assets/css/style.css') ?>" rel="stylesheet">
+<link href="<?= u('assets/css/style.css') ?>?v=<?= (int)@filemtime(__DIR__ . '/../public/assets/css/style.css') ?>" rel="stylesheet">
 <script>
 document.addEventListener('DOMContentLoaded', function () {
   var skip = '.rt-scroll, .sheet-table, .oa-table, .report-table, .tx-table, .rc-table, .docs-table';

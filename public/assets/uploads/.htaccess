@@ -1,0 +1,11 @@
+# Uploaded files are data, never code: block script execution in this folder.
+<IfModule mod_authz_core.c>
+<FilesMatch "\.(php|phtml|php[0-9]|phar|pl|py|cgi|sh)$">
+Require all denied
+</FilesMatch>
+</IfModule>
+<IfModule !mod_authz_core.c>
+<FilesMatch "\.(php|phtml|php[0-9]|phar|pl|py|cgi|sh)$">
+Deny from all
+</FilesMatch>
+</IfModule>

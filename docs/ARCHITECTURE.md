@@ -21,11 +21,11 @@ Browser ──► public/<module>/<page>.php ──► src/auth.php (bootstrap)
 
 | Layer | Location | Responsibility |
 |---|---|---|
-| Presentation | `public/**.php`, `public/assets/` | One page per use-case: handle the request, call helpers, render HTML. Contains no secrets. |
+| Presentation | `public/` - page scripts, module folders and `assets/` | One page per use-case: handle the request, call helpers, render HTML. Contains no secrets. |
 | Application / domain | `src/` | Reusable logic shared by pages: auth, RBAC, CSRF, queries, exports, event rules, mailer, messaging. |
 | Configuration | `config/`, `.env` | Everything environment-specific. Loaded once; real environment variables override `.env`. |
-| Data | `database/`, MySQL | Schema, constraints, seed data. |
-| Runtime storage | `storage/` | Logs, encrypted backups, chat attachments - **outside** the web root. |
+| Data | `database/`, MySQL | `coi_nnect.sql`: schema, constraints and sample organization data (no usable logins). |
+| Runtime storage | `storage/` | Logs, encrypted backups, chat attachments - **outside** the web root (`public/`). |
 | Tooling | `scripts/`, `tests/` | DB setup, static checks, automated tests. |
 
 ## Request life-cycle
@@ -38,7 +38,7 @@ Browser ──► public/<module>/<page>.php ──► src/auth.php (bootstrap)
 
 | Folder | Purpose |
 |---|---|
-| `/` | landing, login, logout, dashboard, profile, password flows, notifications |
+| `public/` | landing, login, logout, dashboard, profile, password flows, notifications |
 | `students/` | directory, add/edit/view, positions, ID cards, CSV import |
 | `attendance/` | events, registration, scanning, history/corrections, sheets, reports |
 | `finance/` | transactions, receipts, budgets, fees, categories, verification, reports |
@@ -58,4 +58,5 @@ Browser ──► public/<module>/<page>.php ──► src/auth.php (bootstrap)
 ## Design decisions
 - **No framework** - keeps the project readable for a course setting and trivially deployable on XAMPP.
 - **Dependency-free PDF and SMTP** - `SimplePdf` and `src/mailer.php` avoid external libraries, so the app has no Composer install step.
-- **`public/` web root** - source, config, backups and `.env` are not URL-reachable.
+- **`public/` as the only web-facing folder** - pages and assets live in `public/`; `src/`, `config/`, `database/`, `storage/`, `scripts/`, `tests/` and `docs/` sit next to it, outside the web root, so a mis-configured server cannot serve them. Pages reach the shared code with `require_once __DIR__ . '/../src/auth.php'` (one more `../` for each module folder, e.g. `public/finance/*.php` uses `/../../src/auth.php`).
+- **Shared-hosting fallback** - where the document root cannot be changed, the root `.htaccess` forwards every request to `public/` and `public/.htaccess` blocks `.env`, `*.sql`, logs and keys as a second layer. `BASE_URL` is detected from the request, so both setups work without configuration.

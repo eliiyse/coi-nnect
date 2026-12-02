@@ -4,15 +4,15 @@
  *   1. every PHP file lints cleanly
  *   2. every literal require/include path resolves to a real file
  *   3. no credentials/secrets are hardcoded in tracked sources
- *   4. schema.sql / seed.sql are internally consistent (FK targets, seed tables,
- *      and every table the code queries exists in the schema)
+ *   4. database/coi_nnect.sql is internally consistent (FK targets exist, and every
+ *      table the code queries exists in the schema)
  *
  *   php scripts/check.php        exits non-zero on any failure
  */
 $root = dirname(__DIR__);
 
 function project_php_files(string $root): array {
-    $skip = ['/lib/', '/vendor/', '/.git/', '/public/assets/uploads/'];
+    $skip = ['/lib/', '/vendor/', '/.git/', '/assets/uploads/'];
     $out = [];
     $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS));
     foreach ($it as $f) {
@@ -69,7 +69,7 @@ function check_secrets(string $root): array {
 
 /** @return array{tables:string[], fks:array, problems:string[]} */
 function parse_schema(string $root): array {
-    $sql = file_get_contents("$root/database/schema.sql");
+    $sql = file_get_contents("$root/database/coi_nnect.sql");
     preg_match_all('/CREATE TABLE (?:IF NOT EXISTS )?`(\w+)`/', $sql, $t);
     $tables = array_unique($t[1]);
     preg_match_all('/FOREIGN KEY \(`\w+`\) REFERENCES `(\w+)`/', $sql, $f);
@@ -82,9 +82,9 @@ function parse_schema(string $root): array {
 function check_schema(string $root): array {
     $s = parse_schema($root);
     $problems = $s['problems'];
-    $seed = file_get_contents("$root/database/seed.sql");
-    preg_match_all('/^INSERT INTO `(\w+)`/m', $seed, $m);
-    foreach (array_unique($m[1]) as $tbl) if (!in_array($tbl, $s['tables'], true)) $problems[] = "seed.sql inserts into unknown table $tbl";
+    $dump = file_get_contents("$root/database/coi_nnect.sql");
+    preg_match_all('/^INSERT INTO `(\w+)`/m', $dump, $m);
+    foreach (array_unique($m[1]) as $tbl) if (!in_array($tbl, $s['tables'], true)) $problems[] = "coi_nnect.sql inserts into unknown table $tbl";
 
     $used = [];
     foreach (project_php_files($root) as $file) {
@@ -99,7 +99,7 @@ function check_schema(string $root): array {
         $tbl = strtolower($tbl);
         if (in_array($tbl, $ignore, true)) continue;
         if (!in_array($tbl, $s['tables'], true) && preg_match('/^[a-z]+(_[a-z]+)*$/', $tbl) && str_contains($tbl, '_')) {
-            $problems[] = "code queries table `$tbl` (" . basename($file) . ") that is not in schema.sql";
+            $problems[] = "code queries table `$tbl` (" . basename($file) . ") that is not in coi_nnect.sql";
         }
     }
     return $problems;
@@ -115,7 +115,7 @@ if (PHP_SAPI === 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE
         $o = [];
     }
     echo "[1/4] PHP lint: $lint files, " . ($lint - $fail) . " ok\n";
-    foreach (['[2/4] include paths' => check_includes($root), '[3/4] secret scan' => check_secrets($root), '[4/4] schema/seed consistency' => check_schema($root)] as $label => $probs) {
+    foreach (['[2/4] include paths' => check_includes($root), '[3/4] secret scan' => check_secrets($root), '[4/4] schema consistency' => check_schema($root)] as $label => $probs) {
         echo "$label: " . ($probs ? count($probs) . ' problem(s)' : 'ok') . "\n";
         foreach ($probs as $p) echo "    - $p\n";
         $fail += count($probs);

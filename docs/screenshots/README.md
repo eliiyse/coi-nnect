@@ -1,6 +1,6 @@
 # Screenshots
 
-Captured from a local run with the demo data loaded. They are referenced by the README and `docs/DEMO.md` as visual evidence.
+Captured from a local run with the sample data loaded. They are referenced by the README and `docs/DEMO.md` as visual evidence.
 
 | File | Page | Account |
 |---|---|---|
