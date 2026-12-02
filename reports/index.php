@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/includes/auth.php';
+require_once __DIR__ . '/../src/auth.php';
 require_permission('dashboard.view');
 
  $sections = [
@@ -20,7 +20,7 @@ require_permission('dashboard.view');
   ]],
 ];
  $page_title = 'Report Center';
-require_once __DIR__ . '/includes/header.php';
+require_once __DIR__ . '/../src/header.php';
 ?>
 <div class="d-flex align-items-center gap-2 mb-3">
   <div class="stat-icon stat-icon-orange"><i class="bi bi-collection"></i></div>
@@ -50,4 +50,4 @@ require_once __DIR__ . '/includes/header.php';
   </div>
   <?php endforeach; ?>
 </div>
-<?php require_once __DIR__ . '/includes/footer.php'; ?>
+<?php require_once __DIR__ . '/../src/footer.php'; ?>

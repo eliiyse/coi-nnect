@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../src/auth.php';
 require_login();
  $isStudent = ($_SESSION['role'] === 'student');
 if (!$isStudent) require_permission('attendance.view');
@@ -45,15 +45,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'corre
 }
 
  $event = (int)($_GET['event'] ?? 0); $stu = trim($_GET['student'] ?? ''); $from = $_GET['from'] ?? ''; $to = $_GET['to'] ?? '';
- $course = $_GET['course'] ?? ''; $year = (int)($_GET['year'] ?? 0); $status = $_GET['status'] ?? '';
+ $program = $_GET['program'] ?? ''; $year = (int)($_GET['year'] ?? 0); $status = $_GET['status'] ?? '';
 
  $w = []; $p = [];
 if ($isStudent) { $w[] = 'a.student_id = ?'; $p[] = (int)$_SESSION['student_id']; }
 if ($event) { $w[] = 'a.event_id = ?'; $p[] = $event; }
-if (!$isStudent && $stu !== '') { $like = "%$stu%"; $w[] = '(s.student_id LIKE ? OR s.first_name LIKE ? OR s.last_name LIKE ?)'; array_push($p, $like, $like, $like); }
+if ($stu !== '') { $like = "%$stu%"; $w[] = '(s.student_id LIKE ? OR s.first_name LIKE ? OR s.last_name LIKE ?)'; array_push($p, $like, $like, $like); }
 if ($from) { $w[] = 'a.attendance_date >= ?'; $p[] = $from; }
 if ($to)   { $w[] = 'a.attendance_date <= ?'; $p[] = $to; }
-if ($course) { $w[] = 's.course = ?'; $p[] = $course; }
+if ($program) { $w[] = 's.program = ?'; $p[] = $program; }
 if ($year) { $w[] = 's.year_level = ?'; $p[] = $year; }
 if ($status) { $w[] = 'a.status = ?'; $p[] = $status; }
  $where = $w ? 'WHERE ' . implode(' AND ', $w) : '';
@@ -69,67 +69,73 @@ if (($_GET['export'] ?? '') === 'csv') {
 
  $per = 15;
  $total = (int)scalar("SELECT COUNT(*) FROM attendance a JOIN students s ON s.id=a.student_id $where", $p);
- $list = rows("SELECT a.*, s.student_id, s.first_name, s.last_name, s.course, s.year_level, e.event_name, e.status evt_status, u.username rec,
+ $list = rows("SELECT a.*, s.student_id, s.first_name, s.last_name, s.program, s.year_level, e.event_name, e.status evt_status, u.username rec,
                      (SELECT cx.status FROM attendance_corrections cx WHERE cx.attendance_id = a.id AND cx.status='Pending' LIMIT 1) pending_correction
               FROM attendance a JOIN events e ON e.id=a.event_id JOIN students s ON s.id=a.student_id
               LEFT JOIN users u ON u.id=a.recorded_by
               $where ORDER BY a.attendance_date DESC, a.id DESC LIMIT $per OFFSET " . page_offset($per), $p);
  $eventList = rows("SELECT id, event_name FROM events ORDER BY event_date DESC");
- $courses = array_map(fn($c) => ['course' => $c], courses_list());
+ $programs = rows("SELECT DISTINCT program FROM students WHERE program IS NOT NULL AND program <> '' ORDER BY program");
  $page_title = $isStudent ? 'My Attendance History' : 'Attendance History';
-require_once __DIR__ . '/../includes/header.php';
+require_once __DIR__ . '/../src/header.php';
 ?>
 
 <div class="card section-card mb-3"><div class="card-body">
   <form class="row g-2 align-items-end" method="get">
-    <?php if (!$isStudent): ?>
-    <div class="col-6 col-md-2"><label class="form-label small fw-semibold">Event</label>
-      <select name="event" class="form-select form-select-sm"><option value="0">All</option>
-        <?php foreach ($eventList as $ev): ?><option value="<?= $ev['id'] ?>" <?= $event === (int)$ev['id'] ? 'selected' : '' ?>><?= e($ev['event_name']) ?></option><?php endforeach; ?>
-      </select></div>
-    <div class="col-6 col-md-2"><label class="form-label small fw-semibold">Student</label>
-      <input type="text" name="student" class="form-control form-control-sm" placeholder="ID or name" value="<?= e($stu) ?>"></div>
-    <?php endif; ?>
     <div class="col-6 col-md-2"><label class="form-label small fw-semibold">From</label>
       <input type="date" name="from" class="form-control form-control-sm" value="<?= e($from) ?>"></div>
     <div class="col-6 col-md-2"><label class="form-label small fw-semibold">To</label>
       <input type="date" name="to" class="form-control form-control-sm" value="<?= e($to) ?>"></div>
-    <?php if (!$isStudent): ?>
-    <div class="col-6 col-md-1"><label class="form-label small fw-semibold">Course</label>
-      <select name="course" class="form-select form-select-sm"><option value="">All</option>
-        <?php foreach ($courses as $c): ?><option value="<?= e($c['course']) ?>" <?= $course === $c['course'] ? 'selected' : '' ?>><?= e($c['course']) ?></option><?php endforeach; ?>
+    <div class="col-6 col-md-3"><label class="form-label small fw-semibold">Event</label>
+      <select name="event" class="form-select form-select-sm"><option value="0">All events</option>
+        <?php foreach ($eventList as $ev): ?><option value="<?= $ev['id'] ?>" <?= $event === (int)$ev['id'] ? 'selected' : '' ?>><?= e($ev['event_name']) ?></option><?php endforeach; ?>
+      </select></div>
+    <div class="col-6 col-md-2"><label class="form-label small fw-semibold">Student</label>
+      <input type="text" name="student" class="form-control form-control-sm" placeholder="ID or name" value="<?= e($stu) ?>"></div>
+    <div class="col-6 col-md-1"><label class="form-label small fw-semibold">Program</label>
+      <select name="program" class="form-select form-select-sm"><option value="">All</option>
+        <?php foreach ($programs as $c): ?><option value="<?= e($c['program']) ?>" <?= $program === $c['program'] ? 'selected' : '' ?>><?= e($c['program']) ?></option><?php endforeach; ?>
       </select></div>
     <div class="col-6 col-md-1"><label class="form-label small fw-semibold">Year</label>
       <select name="year" class="form-select form-select-sm"><option value="0">All</option>
         <?php for ($y = 1; $y <= 5; $y++): ?><option value="<?= $y ?>" <?= $year === $y ? 'selected' : '' ?>><?= $y ?></option><?php endfor; ?>
       </select></div>
-    <?php endif; ?>
-    <div class="col-6 col-md-1"><label class="form-label small fw-semibold">Status</label>
+    <div class="col-6 col-md-2"><label class="form-label small fw-semibold">Status</label>
       <select name="status" class="form-select form-select-sm"><option value="">All</option>
         <?php foreach (['Present','Late','Excused','Absent'] as $st): ?><option <?= $status === $st ? 'selected' : '' ?>><?= $st ?></option><?php endforeach; ?>
       </select></div>
-    <div class="col-6 col-md-1 d-flex gap-1">
-      <button class="btn btn-orange btn-sm flex-fill"><i class="bi bi-search"></i></button>
-      <a class="btn btn-outline-navy btn-sm" href="<?= u('attendance/history.php?export=csv') ?>" title="Export CSV"><i class="bi bi-download"></i></a>
-    </div>
+       <div class="col-12 col-md-1"><button class="btn btn-orange btn-sm w-100"><i class="bi bi-funnel"></i> Apply</button></div>
   </form>
 </div></div>
 
+<?php
+  // Exports respect the filters currently applied
+  $expQuery = http_build_query(array_filter([
+      'event' => $event, 'student' => $stu, 'from' => $from, 'to' => $to,
+      'program' => $program, 'year' => $year, 'status' => $status,
+  ]) + ['export' => 'csv']);
+?>
+
 <div class="card section-card">
-  <div class="card-header"><i class="bi bi-clock-history me-2 text-orange"></i><strong>Records</strong><span class="text-muted small ms-2"><?= $total ?> found</span>
-    <?php if ($canCorrect && !$isStudent): ?>
-    <span class="ms-auto xsmall text-muted"><i class="bi bi-shield-lock me-1"></i>Corrections require a reason.</span>
-    <?php endif; ?>
+  <div class="card-header d-flex flex-wrap align-items-center gap-2"><i class="bi bi-clock-history text-orange"></i><strong>Records</strong><span class="text-muted small"><?= $total ?> found</span>
+    <div class="ms-auto d-flex flex-wrap align-items-center gap-3">
+      <?php if ($canCorrect && !$isStudent): ?>
+      <span class="xsmall text-muted"><i class="bi bi-shield-lock me-1"></i>Corrections require a reason.</span>
+      <?php endif; ?>
+      <div class="tool-group">
+        <?= tool_link(u('attendance/history.php?' . $expQuery), 'Export CSV') ?>
+      </div>
+    </div>
   </div>
   <div class="table-responsive"><table class="table table-hover align-middle mb-0">
-    <thead><tr><th>Student ID</th><?php if (!$isStudent): ?><th>Student Name</th><?php endif; ?>
+    <thead><tr><th>Student ID</th><th>Student Name</th>
       <th>Event</th><th>Date</th><th>Time</th><th>Status</th><th>Recorded By</th><?php if ($canCorrect): ?><th class="text-end">Actions</th><?php endif; ?></tr></thead>
     <tbody>
     <?php if (!$list): ?><tr><td colspan="9" class="text-center text-muted small py-4">No attendance records found.</td></tr><?php endif; ?>
     <?php foreach ($list as $a): ?>
       <tr>
         <td class="small fw-semibold text-navy"><?= e($a['student_id']) ?></td>
-        <?php if (!$isStudent): ?><td class="small"><?= e($a['first_name'] . ' ' . $a['last_name']) ?></td><?php endif; ?>
+        <td class="small"><?= e($a['first_name'] . ' ' . $a['last_name']) ?></td>
         <td class="small"><?= e($a['event_name']) ?></td>
         <td class="small"><?= d_fmt($a['attendance_date']) ?></td>
         <td class="small"><?= t_fmt($a['time_in']) ?></td>
@@ -159,7 +165,7 @@ require_once __DIR__ . '/../includes/header.php';
   </table></div>
   <div class="card-footer d-flex justify-content-between align-items-center bg-white">
     <span class="small text-muted">Page <?= page_num() ?> of <?= max(1, (int)ceil($total / $per)) ?></span>
-    <?= pagination($total, $per, page_num(), array_filter(['event'=>$event ?: '','student'=>$stu,'from'=>$from,'to'=>$to,'course'=>$course,'year'=>$year ?: '','status'=>$status])) ?>
+    <?= pagination($total, $per, page_num(), array_filter(['event'=>$event ?: '','student'=>$stu,'from'=>$from,'to'=>$to,'program'=>$program,'year'=>$year ?: '','status'=>$status])) ?>
   </div>
 </div>
 
@@ -242,4 +248,4 @@ document.addEventListener('keydown', function(e) {
 });
 </script>
 <?php endif; ?>
-<?php require_once __DIR__ . '/../includes/footer.php'; ?>
+<?php require_once __DIR__ . '/../src/footer.php'; ?>

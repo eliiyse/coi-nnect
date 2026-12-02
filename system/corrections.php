@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../src/auth.php';
 require_permission('system.manage');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -13,23 +13,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                   JOIN events e ON e.id = a.event_id
                   WHERE c.id = ? AND c.status = 'Pending'", [(int)$_POST['id']]);
         $decide = ($_POST['decide'] ?? '') === 'approve' ? 'Approved' : 'Rejected';
-        $remarks = trim($_POST['remarks'] ?? '');
+        $remarks = trim((string)($_POST['remarks'] ?? ''));
+        $remarksError = remarks_problem($remarks);
+        if ($remarksError) {
+            flash('danger', $remarksError);
+            redirect(u('system/corrections.php'));
+        }
         if ($c) {
             if ($decide === 'Approved') {
                 db()->prepare('UPDATE attendance SET status=?, time_in=?, corrected=1, corrected_by=?, corrected_at=NOW(), correction_reason=? WHERE id=?')
                    ->execute([$c['new_status'], $c['new_time_in'], $c['requested_by'], $c['reason'], $c['attendance_id']]);
                 log_activity('Approved attendance correction', 'Attendance', (int)$c['attendance_id'],
-                    $c['sidno'] . ' — ' . $c['event_name'] . ': ' . $c['old_status'] . ' → ' . $c['new_status'] . ' (' . $c['reason'] . ')');
+                    $c['sidno'] . ' — ' . $c['event_name'] . ': ' . $c['old_status'] . ' → ' . $c['new_status'] . ' (' . $c['reason'] . ') — ' . $remarks);
             } else {
                 log_activity('Rejected attendance correction', 'Attendance', (int)$c['attendance_id'],
-                    $c['sidno'] . ' — ' . $c['event_name'] . ': kept ' . $c['old_status'] . ' (requested ' . $c['new_status'] . ')');
+                    $c['sidno'] . ' — ' . $c['event_name'] . ': kept ' . $c['old_status'] . ' (requested ' . $c['new_status'] . ') — ' . $remarks);
             }
             db()->prepare("UPDATE attendance_corrections SET status=?, decided_by=?, decided_at=NOW(), decision_remarks=? WHERE id=?")
-               ->execute([$decide, $_SESSION['user_id'], $remarks ?: null, $c['id']]);
+               ->execute([$decide, $_SESSION['user_id'], $remarks, $c['id']]);
             if ($c['requested_by']) {
                 notify(null, (int)$c['requested_by'], 'Correction ' . strtolower($decide),
                     $c['sidno'] . ' ' . $c['first_name'] . ' ' . $c['last_name'] . ' — ' . $c['event_name'] . ': ' .
-                    ($decide === 'Approved' ? $c['old_status'] . ' → ' . $c['new_status'] . ' applied.' : 'request rejected, record kept as ' . $c['old_status'] . '.'),
+                    ($decide === 'Approved' ? $c['old_status'] . ' → ' . $c['new_status'] . ' applied.' : 'request rejected, record kept as ' . $c['old_status'] . '.') . ' Remarks: ' . $remarks,
                     $decide === 'Approved' ? 'bi-check-circle' : 'bi-x-circle', 'attendance/history.php');
             }
             flash('success', 'Correction request ' . strtolower($decide) . '.');
@@ -59,7 +64,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
  $liveCount = (int)scalar("SELECT COUNT(*) FROM attendance_corrections WHERE is_live = 1 AND status = 'Approved' AND decided_at IS NULL");
  $page_title = 'Correction Approvals';
-require_once __DIR__ . '/../includes/header.php';
+require_once __DIR__ . '/../src/header.php';
 ?>
 
 <?php if ($liveCount): ?>
@@ -79,19 +84,18 @@ require_once __DIR__ . '/../includes/header.php';
         <td class="small"><span class="fw-semibold text-navy"><?= e($c['sidno']) ?></span> <?= e($c['first_name'] . ' ' . $c['last_name']) ?></td>
         <td class="small"><?= e($c['event_name']) ?><div class="xsmall text-muted"><?= d_fmt($c['attendance_date']) ?></div></td>
         <td class="small"><?= e($c['old_status']) ?><?= $c['time_in'] ? '<div class="xsmall text-muted">' . t_fmt($c['time_in']) . '</div>' : '' ?></td>
-        <td class="small fw-semibold"><?= badge($c['new_status']) ?><?= $c['new_time_in'] ? '<div class="xsmall text-muted">' . t_fmt($c['new_time_time_in']) . '</div>' : '' ?></td>
+        <td class="small fw-semibold"><?= badge($c['new_status']) ?><?= $c['new_time_in'] ? '<div class="xsmall text-muted">' . t_fmt($c['new_time_in']) . '</div>' : '' ?></td>
         <td class="small text-muted" style="max-width:220px;"><?= e($c['reason']) ?></td>
         <td class="small text-muted"><?= e($c['requester'] ?: '—') ?></td>
         <td class="text-end">
-          <form method="post" class="d-inline" data-confirm="Approve this correction? The attendance record will be updated.">
+          <form method="post" class="d-flex flex-column align-items-end gap-1">
             <?= csrf_field() ?><input type="hidden" name="action" value="decide">
-            <input type="hidden" name="id" value="<?= $c['id'] ?>"><input type="hidden" name="decide" value="approve">
-            <button class="btn btn-sm btn-success me-1"><i class="bi bi-check-lg"></i> Approve</button>
-          </form>
-          <form method="post" class="d-inline" data-confirm="Reject this correction? The record stays unchanged.">
-            <?= csrf_field() ?><input type="hidden" name="action" value="decide">
-            <input type="hidden" name="id" value="<?= $c['id'] ?>"><input type="hidden" name="decide" value="reject">
-            <button class="btn btn-sm btn-outline-danger"><i class="bi bi-x-lg"></i> Reject</button>
+            <input type="hidden" name="id" value="<?= $c['id'] ?>">
+            <input type="text" name="remarks" class="form-control form-control-sm" style="min-width:200px;" placeholder="Remarks (required)" maxlength="255" autocomplete="off" required>
+            <div>
+              <button name="decide" value="approve" class="btn btn-sm btn-success me-1"><i class="bi bi-check-lg"></i> Approve</button>
+              <button name="decide" value="reject" class="btn btn-sm btn-outline-danger"><i class="bi bi-x-lg"></i> Reject</button>
+            </div>
           </form>
         </td>
       </tr>
@@ -115,10 +119,10 @@ require_once __DIR__ . '/../includes/header.php';
         <td><?= $h['is_live'] ? '<span class="badge badge-soft-primary rounded-pill">Live</span>' : '<span class="badge badge-soft-secondary rounded-pill">Request</span>' ?></td>
         <td><?= badge($h['status']) ?></td>
         <td class="small"><?= e($h['decider'] ?: ($h['requester'] ?? '—')) ?></td>
-        <td class="small text-muted"><?= e($h['decision_remarks'] ?: $h['reason']) ?></td>
+        <td class="small text-muted"><?= e($h['decision_remarks'] ?: '—') ?></td>
       </tr>
     <?php endforeach; ?>
     </tbody>
   </table></div>
 </div>
-<?php require_once __DIR__ . '/../includes/footer.php'; ?>
+<?php require_once __DIR__ . '/../src/footer.php'; ?>

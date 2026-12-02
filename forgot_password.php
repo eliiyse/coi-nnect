@@ -1,6 +1,6 @@
 <?php
-require_once __DIR__ . '/includes/auth.php';
-require_once __DIR__ . '/includes/upgrade.php';
+require_once __DIR__ . '/src/auth.php';
+require_once __DIR__ . '/src/upgrade.php';
 
  $page_title = 'Forgot Password';
  $schemaOk = ensure_security_schema();
@@ -69,7 +69,7 @@ if ($schemaOk && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $user = $uid ? row('SELECT * FROM users WHERE id = ?', [$uid]) : null;
         $pw = $_POST['password'] ?? ''; $pw2 = $_POST['password2'] ?? '';
         if (!$user) { $error = 'Your reset session expired. Please start again.'; }
-        elseif (strlen($pw) < 6) { $error = 'The new password must be at least 6 characters.'; $step = 3; }
+        elseif (password_problem($pw) !== null) { $error = password_problem($pw); $step = 3; }
         elseif ($pw !== $pw2) { $error = 'The passwords do not match.'; $step = 3; }
         else {
             db()->prepare('UPDATE users SET password = ? WHERE id = ?')->execute([password_hash($pw, PASSWORD_DEFAULT), $uid]);
@@ -147,9 +147,9 @@ if ($step === 2) $question = $question ?: ($user['sec_question'] ?? '');
       <form method="post">
         <?= csrf_field() ?><input type="hidden" name="action" value="reset">
         <div class="mb-3"><label class="form-label small fw-semibold">New Password <span class="text-muted fw-normal">(min. 6 characters)</span></label>
-          <input type="password" name="password" class="form-control form-control-sm" minlength="6" required autofocus></div>
+          <input type="password" name="password" class="form-control form-control-sm" minlength="8" pattern="(?=.*[A-Za-z])(?=.*\d).{8,}" title="At least 8 characters with letters and numbers" required autofocus></div>
         <div class="mb-3"><label class="form-label small fw-semibold">Confirm New Password</label>
-          <input type="password" name="password2" class="form-control form-control-sm" minlength="6" required></div>
+          <input type="password" name="password2" class="form-control form-control-sm" minlength="8" required></div>
         <button class="btn btn-orange w-100"><i class="bi bi-check-lg"></i> Reset Password</button>
       </form>
       <?php endif; ?>

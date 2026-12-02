@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../src/auth.php';
 require_login();
 
 if (($_SESSION['role'] ?? '') !== 'student') {
@@ -17,13 +17,13 @@ if ($view) {
     $totalReg = (int)scalar("SELECT COUNT(*) FROM event_registrations WHERE event_id=? AND status='Registered'", [$view]);
     $totalAtt = (int)scalar("SELECT COUNT(*) FROM attendance WHERE event_id=? AND status IN ('Present','Late')", [$view]);
     $page_title = $ev['event_name'];
-    require_once __DIR__ . '/../includes/header.php';
+    require_once __DIR__ . '/../src/header.php';
 ?>
 <a class="btn btn-outline-navy btn-sm mb-3" href="<?= u('attendance/browse.php') ?>"><i class="bi bi-arrow-left"></i> All Events</a>
 
 <div class="evt-card-fb" style="max-width:800px;margin:0 auto;">
-  <div class="evt-fb-cover" style="height:220px;<?= $ev['event_image'] ? 'background-image:url(' . e(u('assets/uploads/events/' . $ev['event_image'])) . ')' : '' ?>">
-    <?= !$ev['event_image'] ? '<div class="evt-fb-noimg" style="font-size:4rem;">' . e(mb_strtoupper(mb_substr($ev['event_name'], 0, 1))) . '</div>' : '' ?>
+  <div class="evt-fb-cover" style="height:220px;<?= event_image_url($ev['event_image']) ? 'background-image:url(' . e(event_image_url($ev['event_image'])) . ')' : '' ?>">
+    <?= !event_image_url($ev['event_image']) ? '<div class="evt-fb-noimg" style="font-size:4rem;">' . e(mb_strtoupper(mb_substr($ev['event_name'], 0, 1))) . '</div>' : '' ?>
     <span class="evt-fb-badge"><?= badge($ev['status']) ?></span>
   </div>
   <div class="evt-fb-body" style="padding:1.2rem 1.4rem .6rem;">
@@ -53,7 +53,7 @@ if ($view) {
   </div>
 </div>
 <?php
-    require_once __DIR__ . '/../includes/footer.php';
+    require_once __DIR__ . '/../src/footer.php';
     exit;
 }
 
@@ -73,7 +73,7 @@ if ($filter === 'past') { $w .= " AND (e.event_date < CURDATE() OR e.status = 'C
                 FROM events e WHERE $w ORDER BY e.event_date DESC LIMIT 50", [$sid, $sid]);
 
  $page_title = 'Browse Events';
-require_once __DIR__ . '/../includes/header.php';
+require_once __DIR__ . '/../src/header.php';
 ?>
 
 <div class="d-flex align-items-center gap-2 mb-3">
@@ -103,8 +103,8 @@ require_once __DIR__ . '/../includes/header.php';
   <div class="col-12 col-md-6 col-xl-4">
     <div class="evt-card-fb">
       <a href="<?= u('attendance/browse.php?view=' . $ev['id']) ?>" style="text-decoration:none;">
-        <div class="evt-fb-cover" style="<?= $ev['event_image'] ? 'background-image:url(' . e(u('assets/uploads/events/' . $ev['event_image'])) . ')' : '' ?>">
-          <?= !$ev['event_image'] ? '<div class="evt-fb-noimg">' . e(mb_strtoupper(mb_substr($ev['event_name'], 0, 1))) . '</div>' : '' ?>
+        <div class="evt-fb-cover" style="<?= event_image_url($ev['event_image']) ? 'background-image:url(' . e(event_image_url($ev['event_image'])) . ')' : '' ?>">
+          <?= !event_image_url($ev['event_image']) ? '<div class="evt-fb-noimg">' . e(mb_strtoupper(mb_substr($ev['event_name'], 0, 1))) . '</div>' : '' ?>
           <span class="evt-fb-badge"><?= badge($ev['status']) ?></span>
         </div>
         <div class="evt-fb-body">
@@ -141,4 +141,4 @@ require_once __DIR__ . '/../includes/header.php';
   </div>
   <?php endforeach; ?>
 </div>
-<?php require_once __DIR__ . '/../includes/footer.php'; ?>
+<?php require_once __DIR__ . '/../src/footer.php'; ?>

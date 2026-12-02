@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../src/auth.php';
 require_permission('system.manage');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -39,14 +39,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     redirect(u('compliance/announcements.php'));
 }
 
- $list = rows('SELECT a.*, u.username FROM announcements a LEFT JOIN users u ON u.id=a.created_by ORDER BY a.published_at DESC');
  $filter = in_array($_GET['filter'] ?? '', ['Published', 'Draft'], true) ? $_GET['filter'] : '';
- $counts = ['all' => count($list), 'Published' => 0, 'Draft' => 0];
-foreach ($list as $a) { if (isset($counts[$a['status']])) $counts[$a['status']]++; }
- $shown = array_values(array_filter($list, fn($a) => $filter === '' || $a['status'] === $filter));
+ $q = trim((string)($_GET['q'] ?? ''));
+ $aw = []; $ap = [];
+if ($filter !== '') { $aw[] = 'a.status = ?'; $ap[] = $filter; }
+if ($q !== '') { $aw[] = '(a.title LIKE ? OR a.content LIKE ?)'; array_push($ap, "%$q%", "%$q%"); }
+ $aWhere = $aw ? 'WHERE ' . implode(' AND ', $aw) : '';
+ $per = 8;
+ $matchTotal = (int)scalar("SELECT COUNT(*) FROM announcements a $aWhere", $ap);
+ $shown = rows("SELECT a.*, u.username FROM announcements a LEFT JOIN users u ON u.id=a.created_by $aWhere
+                ORDER BY a.published_at DESC LIMIT $per OFFSET " . page_offset($per), $ap);
+ $counts = ['all' => 0, 'Published' => 0, 'Draft' => 0];
+foreach (rows('SELECT status, COUNT(*) c FROM announcements GROUP BY status') as $c) {
+    $counts['all'] += (int)$c['c'];
+    if (isset($counts[$c['status']])) $counts[$c['status']] = (int)$c['c'];
+}
  $catClass = ['Announcement' => 'primary', 'Event Reminder' => 'info', 'Deadline' => 'danger', 'Update' => 'secondary', 'Accomplishment' => 'success'];
  $page_title = 'Announcements';
-require_once __DIR__ . '/../includes/header.php';
+require_once __DIR__ . '/../src/header.php';
 ?>
 <style>
 .an-card .card-body { padding:1.25rem 1.35rem; }
@@ -121,11 +131,18 @@ require_once __DIR__ . '/../includes/header.php';
   </div>
 
   <div class="col-12 col-xl-8 order-2 order-xl-1">
+    <?php $anHref = fn($f) => u('compliance/announcements.php') . ($f !== '' || $q !== '' ? '?' . http_build_query(array_filter(['filter' => $f, 'q' => $q])) : ''); ?>
     <div class="an-tabs">
-      <a class="an-tab<?= $filter === '' ? ' active' : '' ?>" href="<?= u('compliance/announcements.php') ?>">All <span><?= $counts['all'] ?></span></a>
-      <a class="an-tab<?= $filter === 'Published' ? ' active' : '' ?>" href="<?= u('compliance/announcements.php?filter=Published') ?>">Published <span><?= $counts['Published'] ?></span></a>
-      <a class="an-tab<?= $filter === 'Draft' ? ' active' : '' ?>" href="<?= u('compliance/announcements.php?filter=Draft') ?>">Drafts <span><?= $counts['Draft'] ?></span></a>
+      <a class="an-tab<?= $filter === '' ? ' active' : '' ?>" href="<?= e($anHref('')) ?>">All <span><?= $counts['all'] ?></span></a>
+      <a class="an-tab<?= $filter === 'Published' ? ' active' : '' ?>" href="<?= e($anHref('Published')) ?>">Published <span><?= $counts['Published'] ?></span></a>
+      <a class="an-tab<?= $filter === 'Draft' ? ' active' : '' ?>" href="<?= e($anHref('Draft')) ?>">Drafts <span><?= $counts['Draft'] ?></span></a>
     </div>
+    <form method="get" class="d-flex gap-2 mb-3" role="search">
+      <?php if ($filter !== ''): ?><input type="hidden" name="filter" value="<?= e($filter) ?>"><?php endif; ?>
+      <input type="search" name="q" value="<?= e($q) ?>" class="form-control" placeholder="Search title or content" aria-label="Search announcements">
+      <button class="btn btn-orange"><i class="bi bi-search"></i><span class="visually-hidden">Search</span></button>
+      <?php if ($q !== ''): ?><a class="btn btn-light border" href="<?= e($anHref($filter)) ?>">Clear</a><?php endif; ?>
+    </form>
 
     <?php if (!$shown): ?>
     <div class="evt-empty">
@@ -162,6 +179,7 @@ require_once __DIR__ . '/../includes/header.php';
       </div>
     </div>
     <?php endforeach; ?>
+    <div class="mt-3"><?= pagination($matchTotal, $per, page_num(), array_filter(['filter' => $filter, 'q' => $q])) ?></div>
   </div>
 </div>
-<?php require_once __DIR__ . '/../includes/footer.php'; ?>
+<?php require_once __DIR__ . '/../src/footer.php'; ?>

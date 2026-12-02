@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../src/auth.php';
 require_permission('students.view');
 const STUDENT_SECTIONS = ['A', 'B', 'C', 'D', 'E'];
  $canManage = can('students.manage');
@@ -18,6 +18,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'archi
 function parse_masterlist(string $tmpPath): array {
     $fh = fopen($tmpPath, 'r');
     $header = fgetcsv($fh);
+    if (!$header) { fclose($fh); return []; }
+    $header[0] = preg_replace('/^\xEF\xBB\xBF/', '', (string)$header[0]);
     $keys = array_map(fn($h) => strtolower(trim(str_replace(' ', '_', $h))), $header);
     $rows = []; $line = 1;
     while (($r = fgetcsv($fh)) !== false) {
@@ -29,8 +31,8 @@ function parse_masterlist(string $tmpPath): array {
         if ($sid === '' || empty($d['first_name']) || empty($d['last_name'])) {
             $entry['reason'] = 'Missing Student ID or name';
         } else {
-            $course = strtoupper(trim((string)($d['course'] ?? '')));
-            if ($course !== '' && !in_array($course, courses_list(), true)) $entry['reason'] = 'Unrecognized course "' . $course . '"';
+            $program = strtoupper(trim((string)($d['program'] ?? $d['course'] ?? '')));
+            if ($program !== '' && !in_array($program, programs_list(), true)) $entry['reason'] = 'Unrecognized program "' . $program . '"';
             $year = (int)($d['year_level'] ?? 1);
             if ($year < 1 || $year > 4) $entry['reason'] = 'Invalid year level';
             $sec = strtoupper(trim((string)($d['section'] ?? '')));
@@ -55,17 +57,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'impor
     }
     $added = $updated = 0;
     foreach ($payload as $d) {
-        $course = strtoupper(trim((string)($d['course'] ?? '')));
-        if (!in_array($course, courses_list(), true)) $course = 'BSIT';
+        $program = strtoupper(trim((string)($d['program'] ?? $d['course'] ?? '')));
+        if (!in_array($program, programs_list(), true)) $program = 'BSIT';
         $sec = strtoupper(trim((string)($d['section'] ?? '')));
         if (!in_array($sec, STUDENT_SECTIONS, true)) $sec = 'A';
-        $st = db()->prepare('INSERT INTO students (student_id, first_name, middle_name, last_name, email, contact_number, course, year_level, section, org_position, status, date_registered)
+        $st = db()->prepare('INSERT INTO students (student_id, first_name, middle_name, last_name, email, contact_number, program, year_level, section, org_position, status, date_registered)
                              VALUES (?,?,?,?,?,?,?,?,?,?,?,CURDATE())
                              ON DUPLICATE KEY UPDATE first_name=VALUES(first_name), middle_name=VALUES(middle_name), last_name=VALUES(last_name),
-                               email=VALUES(email), contact_number=VALUES(contact_number), course=VALUES(course), year_level=VALUES(year_level),
+                               email=VALUES(email), contact_number=VALUES(contact_number), program=VALUES(program), year_level=VALUES(year_level),
                                section=VALUES(section), org_position=VALUES(org_position)');
         $st->execute([trim((string)$d['student_id']), $d['first_name'], $d['middle_name'] ?: null, $d['last_name'], $d['email'] ?: null,
-                      $d['contact_number'] ?: null, $course, max(1, min(4, (int)($d['year_level'] ?: 1))),
+                      $d['contact_number'] ?: null, $program, max(1, min(4, (int)($d['year_level'] ?: 1))),
                       $sec, $d['org_position'] ?: 'Member', 'Active']);
         $st->rowCount() === 1 ? $added++ : $updated++;
     }
@@ -94,28 +96,53 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'impor
     if ($importPreview === null) redirect(u('students/index.php?import=1'));
 }
 
- $q = trim($_GET['q'] ?? ''); $course = $_GET['course'] ?? ''; $year = (int)($_GET['year'] ?? 0); $status = $_GET['status'] ?? '';
+ $q = trim($_GET['q'] ?? ''); $program = $_GET['program'] ?? ''; $year = (int)($_GET['year'] ?? 0); $status = $_GET['status'] ?? '';
  $section = is_string($_GET['section'] ?? null) ? strtoupper(trim($_GET['section'])) : '';
-if (!in_array($section, STUDENT_SECTIONS, true)) $section = '';
+if (strlen($section) > 10) $section = '';
+ $sectionChoices = array_values(array_unique(array_merge(STUDENT_SECTIONS, array_map('strtoupper', array_column(rows("SELECT DISTINCT section AS s FROM students WHERE section IS NOT NULL AND section <> ''"), 's')))));
+sort($sectionChoices, SORT_NATURAL);
  $w = []; $p = [];
 if ($q !== '') { $like = "%$q%"; $w[] = '(s.student_id LIKE ? OR s.first_name LIKE ? OR s.last_name LIKE ? OR s.email LIKE ?)'; array_push($p, $like, $like, $like, $like); }
-if ($course !== '') { $w[] = 's.course = ?'; $p[] = $course; }
+if ($program !== '') { $w[] = 's.program = ?'; $p[] = $program; }
 if ($year) { $w[] = 's.year_level = ?'; $p[] = $year; }
 if ($section !== '') { $w[] = 's.section = ?'; $p[] = $section; }
 if ($status) { $w[] = 's.status = ?'; $p[] = $status; }
  $where = $w ? 'WHERE ' . implode(' AND ', $w) : '';
 
- $sortMap = ['id' => 's.student_id', 'name' => 's.last_name', 'course' => 's.course', 'year' => 's.year_level', 'reg' => 's.date_registered'];
+ $sortMap = ['id' => 's.student_id', 'name' => 's.last_name', 'program' => 's.program', 'year' => 's.year_level', 'reg' => 's.date_registered'];
  $sort = $sortMap[$_GET['sort'] ?? 'name'] ?? 's.last_name';
  $dir  = strtolower($_GET['dir'] ?? 'asc') === 'desc' ? 'DESC' : 'ASC';
+
+if (($_GET['export'] ?? '') === 'csv') {
+       $all = rows("SELECT s.* FROM students s $where ORDER BY $sort $dir", $p);
+    if (($_GET['format'] ?? '') === 'pdf') {
+        export_csv('students_' . date('Ymd_His') . '.csv',
+            ['Student ID', 'Name', 'Email', 'Program', 'Year', 'Section', 'Position', 'Status'],
+            array_map(fn($r) => [$r['student_id'], trim($r['last_name'] . ', ' . $r['first_name'] . ' ' . ($r['middle_name'] ?? '')),
+                $r['email'] ?? '', $r['program'], $r['year_level'], $r['section'], $r['org_position'], $r['status']], $all));
+    }
+    log_activity('Exported students', 'Students', 0, count($all) . ' record(s)');
+    $safe = fn($v) => preg_match('/^[=@\t\r]|^[+\-][^0-9\s.]/', (string)$v) ? "'" . $v : (string)$v;
+    while (ob_get_level()) ob_end_clean();
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="students_' . date('Ymd_His') . '.csv"');
+    $out = fopen('php://output', 'w');
+    fwrite($out, "\xEF\xBB\xBF");
+    fputcsv($out, ['Student ID', 'First Name', 'Middle Name', 'Last Name', 'Email', 'Contact Number', 'Program', 'Year Level', 'Section', 'Org Position', 'Status']);
+    foreach ($all as $r) {
+        fputcsv($out, array_map($safe, [$r['student_id'], $r['first_name'], $r['middle_name'] ?? '', $r['last_name'], $r['email'] ?? '', $r['contact_number'] ?? '', $r['program'], $r['year_level'], $r['section'], $r['org_position'], $r['status']]));
+    }
+    fclose($out);
+    exit;
+}
 
  $per = 10;
  $total = (int)scalar("SELECT COUNT(*) FROM students s $where", $p);
  $list  = rows("SELECT s.* FROM students s $where ORDER BY $sort $dir LIMIT $per OFFSET " . page_offset($per), $p);
- $courses = array_map(fn($c) => ['course' => $c], courses_list());
- $qs = http_build_query(array_filter(['q'=>$q,'course'=>$course,'year'=>$year,'section'=>$section,'status'=>$status]));
+ $programs = array_map(fn($c) => ['program' => $c], programs_list());
+ $qs = http_build_query(array_filter(['q'=>$q,'program'=>$program,'year'=>$year,'section'=>$section,'status'=>$status]));
  $page_title = 'Student Directory';
-require_once __DIR__ . '/../includes/header.php';
+require_once __DIR__ . '/../src/header.php';
 ?>
 
 <?php if ($importPreview !== null): ?>
@@ -135,14 +162,14 @@ require_once __DIR__ . '/../includes/header.php';
     </div>
     <div class="table-responsive" style="max-height:340px;overflow-y:auto;">
       <table class="table table-sm table-hover align-middle mb-0">
-        <thead><tr><th>Line</th><th>Student ID</th><th>Name</th><th>Course</th><th>Result</th><th>Reason</th></tr></thead>
+        <thead><tr><th>Line</th><th>Student ID</th><th>Name</th><th>Program</th><th>Result</th><th>Reason</th></tr></thead>
         <tbody>
         <?php foreach ($importPreview as $r): ?>
           <tr class="<?= $r['action'] === 'skip' ? 'table-danger' : ($r['action'] === 'add' ? 'table-success' : '') ?>">
             <td class="xsmall text-muted"><?= (int)$r['line'] ?></td>
             <td class="small fw-semibold"><?= e($r['sid'] ?: '—') ?></td>
             <td class="small"><?= e(trim(($r['data']['first_name'] ?? '') . ' ' . ($r['data']['last_name'] ?? '')) ?: '—') ?></td>
-            <td class="small"><?= e(strtoupper(trim((string)($r['data']['course'] ?? ''))) ?: '—') ?></td>
+            <td class="small"><?= e(strtoupper(trim((string)($r['data']['program'] ?? $r['data']['course'] ?? ''))) ?: '—') ?></td>
             <td class="small fw-semibold"><?= strtoupper($r['action']) ?></td>
             <td class="small text-muted"><?= e($r['reason'] ?: ($r['action'] === 'add' ? 'New student' : ($r['action'] === 'update' ? 'Existing ID — fields updated' : ''))) ?></td>
           </tr>
@@ -163,16 +190,16 @@ require_once __DIR__ . '/../includes/header.php';
 </div>
 <?php endif; ?>
 
-<div class="card section-card mb-3">
+<div class="card section-card mb-3 no-print">
   <div class="card-body">
     <form class="row g-2 align-items-end" method="get">
       <div class="col-12 col-md-4 col-lg-3">
         <label class="form-label small fw-semibold">Search</label>
         <input type="text" name="q" class="form-control form-control-sm" placeholder="Student ID, name, or email" value="<?= e($q) ?>">
       </div>
-      <div class="col-6 col-md-2"><label class="form-label small fw-semibold">Course</label>
-        <select name="course" class="form-select form-select-sm"><option value="">All</option>
-          <?php foreach ($courses as $c): ?><option value="<?= e($c['course']) ?>" <?= $course === $c['course'] ? 'selected' : '' ?>><?= e($c['course']) ?></option><?php endforeach; ?>
+      <div class="col-6 col-md-2"><label class="form-label small fw-semibold">Program</label>
+        <select name="program" class="form-select form-select-sm"><option value="">All</option>
+          <?php foreach ($programs as $c): ?><option value="<?= e($c['program']) ?>" <?= $program === $c['program'] ? 'selected' : '' ?>><?= e($c['program']) ?></option><?php endforeach; ?>
         </select></div>
       <div class="col-6 col-md-2 col-lg-1"><label class="form-label small fw-semibold">Year</label>
         <select name="year" class="form-select form-select-sm"><option value="">All</option>
@@ -180,7 +207,7 @@ require_once __DIR__ . '/../includes/header.php';
         </select></div>
       <div class="col-6 col-md-2 col-lg-1"><label class="form-label small fw-semibold">Section</label>
         <select name="section" class="form-select form-select-sm"><option value="">All</option>
-          <?php foreach (STUDENT_SECTIONS as $sc): ?><option value="<?= $sc ?>" <?= $section === $sc ? 'selected' : '' ?>><?= $sc ?></option><?php endforeach; ?>
+         <?php foreach ($sectionChoices as $sc): ?><option value="<?= e($sc) ?>" <?= $section === $sc ? 'selected' : '' ?>><?= e($sc) ?></option><?php endforeach; ?>
         </select></div>
       <div class="col-6 col-md-2"><label class="form-label small fw-semibold">Status</label>
         <select name="status" class="form-select form-select-sm"><option value="">All</option>
@@ -188,7 +215,7 @@ require_once __DIR__ . '/../includes/header.php';
         </select></div>
       <div class="col-12 col-lg-3 d-flex gap-2">
         <button class="btn btn-orange btn-sm flex-fill"><i class="bi bi-search"></i> Filter</button>
-        <a class="btn btn-outline-navy btn-sm" href="<?= u('students/index.php') ?>" title="Reset"><i class="bi bi-x-lg"></i></a>
+        <a class="btn btn-outline-navy btn-sm" href="<?= u('students/index.php') ?>" title="Reset filters" aria-label="Reset filters"><i class="bi bi-x-lg"></i></a>
       </div>
     </form>
   </div>
@@ -198,21 +225,21 @@ require_once __DIR__ . '/../includes/header.php';
   <div class="card-header d-flex flex-wrap align-items-center gap-2">
     <i class="bi bi-mortarboard me-1 text-orange"></i><strong>Students</strong>
     <span class="text-muted small"><?= $total ?> record(s)</span>
-    <div class="ms-auto d-flex gap-2 flex-wrap">
-      <a class="btn btn-sm btn-outline-navy" href="<?= u('students/index.php?' . $qs . ($qs ? '&' : '') . 'export=csv') ?>"><i class="bi bi-download"></i> Export CSV</a>
+    <div class="ms-auto tool-group">
+      <?= tool_link(u('students/index.php?' . $qs . ($qs ? '&' : '') . 'export=csv')) ?>
       <?php if ($canManage): ?>
-      <button class="btn btn-sm btn-outline-navy" data-bs-toggle="modal" data-bs-target="#importModal"><i class="bi bi-upload"></i> Import</button>
+      <button class="btn btn-sm btn-outline-navy btn-tool" data-bs-toggle="modal" data-bs-target="#importModal"><i class="bi bi-upload"></i><span>Import</span></button>
       <a class="btn btn-sm btn-orange" href="<?= u('students/add.php') ?>"><i class="bi bi-plus-lg"></i> Add Student</a>
       <?php endif; ?>
     </div>
   </div>
   <div class="table-responsive">
-    <table class="table table-hover align-middle mb-0">
+    <table class="table table-hover align-middle mb-0 rt-scroll">
       <thead><tr>
-        <th><a class="sort-link" href="?<?= e(http_build_query($keep = array_filter(['q'=>$q,'course'=>$course,'year'=>$year,'section'=>$section,'status'=>$status]) + ['sort'=>'id','dir'=>$dir==='ASC'&&($_GET['sort']??'')==='id'?'desc':'asc'])) ?>">Student ID</a></th>
+        <th><a class="sort-link" href="?<?= e(http_build_query($keep = array_filter(['q'=>$q,'program'=>$program,'year'=>$year,'section'=>$section,'status'=>$status]) + ['sort'=>'id','dir'=>$dir==='ASC'&&($_GET['sort']??'')==='id'?'desc':'asc'])) ?>">Student ID</a></th>
         <th><a class="sort-link" href="?<?= e(http_build_query($keep + ['sort'=>'name','dir'=>$dir==='ASC'&&($_GET['sort']??'')==='name'?'desc':'asc'])) ?>">Name</a></th>
-        <th><a class="sort-link" href="?<?= e(http_build_query($keep + ['sort'=>'course','dir'=>$dir==='ASC'&&($_GET['sort']??'')==='course'?'desc':'asc'])) ?>">Course</a></th>
-        <th>Year &amp; Section</th><th>Position</th><th>Status</th><th class="text-end">Actions</th>
+        <th><a class="sort-link" href="?<?= e(http_build_query($keep + ['sort'=>'program','dir'=>$dir==='ASC'&&($_GET['sort']??'')==='program'?'desc':'asc'])) ?>">Program</a></th>
+        <th>Year &amp; Section</th><th>Position</th><th>Status</th><th class="text-end no-print">Actions</th>
       </tr></thead>
       <tbody>
       <?php if (!$list): ?><tr><td colspan="7" class="text-center text-muted small py-4">No students found.</td></tr><?php endif; ?>
@@ -220,11 +247,11 @@ require_once __DIR__ . '/../includes/header.php';
         <tr>
           <td class="fw-semibold text-navy small"><?= e($s['student_id']) ?></td>
           <td class="small"><?= e(student_label($s)) ?><div class="text-muted xsmall"><?= e($s['email'] ?: '') ?></div></td>
-          <td class="small"><?= e($s['course']) ?></td>
+          <td class="small"><?= e($s['program']) ?></td>
           <td class="small"><?= (int)$s['year_level'] . e($s['section']) ?></td>
           <td class="small"><?= e($s['org_position']) ?></td>
           <td><?= badge($s['status']) ?></td>
-          <td class="text-end">
+          <td class="text-end no-print">
             <div class="dropdown">
               <button class="btn btn-sm btn-light border" data-bs-toggle="dropdown"><i class="bi bi-three-dots-vertical"></i></button>
               <div class="dropdown-menu dropdown-menu-end">
@@ -248,29 +275,154 @@ require_once __DIR__ . '/../includes/header.php';
   </div>
   <div class="card-footer d-flex justify-content-between align-items-center bg-white">
     <span class="small text-muted">Page <?= page_num() ?> of <?= max(1, (int)ceil($total / $per)) ?></span>
-    <?= pagination($total, $per, page_num(), array_filter(['q'=>$q,'course'=>$course,'year'=>$year,'section'=>$section,'status'=>$status,'sort'=>($_GET['sort']??''),'dir'=>($_GET['dir']??'')])) ?>
+    <?= pagination($total, $per, page_num(), array_filter(['q'=>$q,'program'=>$program,'year'=>$year,'section'=>$section,'status'=>$status,'sort'=>($_GET['sort']??''),'dir'=>($_GET['dir']??'')])) ?>
   </div>
 </div>
 
-<div class="modal fade" id="importModal" tabindex="-1">
-  <div class="modal-dialog">
-    <div class="modal-content">
-      <form method="post" enctype="multipart/form-data">
+<style>
+.imp-content { border: 0; border-radius: 16px; overflow: hidden; background: #fff; box-shadow: 0 28px 70px rgba(11, 31, 58, .4); }
+.imp-head { display: grid; grid-template-columns: 44px minmax(0, 1fr) 36px; align-items: center; column-gap: 14px; padding: 18px 18px 18px 22px; background: #0B1F3A; border-bottom: 3px solid #F5821F; }
+.imp-head-icon { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 12px; background: rgba(245, 130, 31, .16); }
+.imp-head-icon .bi { font-size: 1.3rem; color: #F5821F !important; }
+.imp-title { margin: 0; font-size: 1.05rem; font-weight: 700; line-height: 1.2; color: #fff; }
+.imp-sub { margin: 3px 0 0; font-size: .78rem; line-height: 1.3; color: #a9b6c9; }
+.imp-close {
+  appearance: none; -webkit-appearance: none; box-sizing: border-box; margin: 0; padding: 0; border: 0; font: inherit; display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; border-radius: 10px; background: rgba(255, 255, 255, .1);
+  cursor: pointer; transition: background-color .15s ease;
+}
+.imp-close .bi { font-size: .95rem; color: #fff !important; }
+.imp-close:hover { background: rgba(255, 255, 255, .22); }
+.imp-close:focus-visible { outline: 2px solid #F5821F; outline-offset: 2px; }
+.imp-body { padding: 22px; }
+.imp-foot { display: flex; justify-content: flex-end; gap: .5rem; padding: 14px 22px; background: #f8f9fb; border-top: 1px solid #e4e8ee; }
+.imp-note { display: flex; align-items: flex-start; gap: .65rem; margin-bottom: 1.25rem; padding: .75rem .9rem; border-radius: 10px; background: #f1f5fb; font-size: .82rem; line-height: 1.4; color: #3a4a63; }
+.imp-note .bi { margin-top: 1px; color: #0B1F3A; }
+.imp-row { display: flex; align-items: center; gap: .5rem; margin-bottom: .6rem; }
+.imp-label { font-size: .85rem; font-weight: 600; color: #0B1F3A; }
+.imp-link { display: inline-flex; align-items: center; gap: .35rem; margin-left: auto; padding: .25rem .65rem; border: 1px solid #cfd6e0; border-radius: 8px; background: #fff; font-size: .78rem; font-weight: 600; color: #0B1F3A; text-decoration: none; transition: border-color .15s ease; }
+.imp-link:hover { border-color: #F5821F; color: #0B1F3A; }
+.imp-link .bi { color: #F5821F; }
+.imp-cols { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .5rem; padding: 0; list-style: none; }
+.imp-col { display: inline-flex; align-items: center; gap: .35rem; padding: .2rem .6rem; border: 1px solid #e4e8ee; border-radius: 999px; background: #f4f6f9; font-size: .75rem; color: #1b2a41; }
+.imp-col.req { border-color: #f7d3ad; background: #fff4e9; color: #8a4a0b; }
+.imp-col.req::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #F5821F; }
+.imp-drop {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: .2rem;
+  margin: 0; padding: 1.5rem 1rem; text-align: center; cursor: pointer;
+  border: 2px dashed #cfd6e0; border-radius: 12px; background: #fafbfd;
+  transition: border-color .15s ease, background-color .15s ease;
+}
+.imp-drop .bi { font-size: 1.8rem; color: #F5821F; }
+.imp-drop:hover, .imp-drop.is-over { border-color: #F5821F; background: #fff8f1; }
+.imp-drop.has-file { border-style: solid; border-color: #F5821F; background: #fff8f1; }
+.imp-drop:focus-within { outline: 2px solid #F5821F; outline-offset: 2px; }
+.imp-input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+@media (prefers-reduced-motion: reduce) { .imp-close, .imp-link, .imp-drop { transition: none; } }
+</style>
+
+<div class="modal fade" id="importModal" tabindex="-1" aria-labelledby="importModalTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content imp-content">
+      <form method="post" enctype="multipart/form-data" id="importForm">
         <?= csrf_field() ?><input type="hidden" name="action" value="import_preview">
-        <div class="modal-header"><h6 class="modal-title"><i class="bi bi-upload me-2 text-orange"></i>Import Student Masterlist</h6>
-          <button class="btn-close" data-bs-dismiss="modal"></button></div>
-        <div class="modal-body small">
-          <p class="text-muted">Upload a CSV file — nothing is saved yet. You will see a full preview (rows to add, update, and skip) before anything is committed.</p>
-          <p class="mb-2 fw-semibold">Expected columns:</p>
-          <code class="d-block small p-2 bg-light rounded">Student ID, First Name, Middle Name, Last Name, Email, Contact Number, Course, Year Level, Section, Org Position</code>
-          <input type="file" name="masterlist" accept=".csv,text/csv" class="form-control mt-3" required>
+        <div class="imp-head">
+          <span class="imp-head-icon"><i class="bi bi-file-earmark-spreadsheet"></i></span>
+          <div>
+            <h6 class="imp-title" id="importModalTitle">Import Student Masterlist</h6>
+            <p class="imp-sub">Upload a CSV file and review it before saving</p>
+          </div>
+          <button type="button" class="imp-close" data-bs-dismiss="modal" aria-label="Close"><i class="bi bi-x-lg"></i></button>
         </div>
-        <div class="modal-footer">
-          <button class="btn btn-light btn-sm" data-bs-dismiss="modal">Cancel</button>
-          <button class="btn btn-orange btn-sm"><i class="bi bi-eye"></i> Preview Import</button>
+        <div class="imp-body">
+          <div class="imp-note"><i class="bi bi-shield-check"></i><span>Nothing is saved yet. You will see a full preview of the rows to add, update and skip before anything is committed.</span></div>
+          <div class="imp-row">
+            <span class="imp-label">Expected columns</span>
+            <a class="imp-link" download="students_template.csv" href="data:text/csv;charset=utf-8,<?= rawurlencode("Student ID,First Name,Middle Name,Last Name,Email,Contact Number,Program,Year Level,Section,Org Position\r\n") ?>"><i class="bi bi-download"></i>Download template</a>
+          </div>
+          <ul class="imp-cols">
+            <?php foreach ([['Student ID', 1], ['First Name', 1], ['Middle Name', 0], ['Last Name', 1], ['Email', 0], ['Contact Number', 0], ['Program', 0], ['Year Level', 0], ['Section', 0], ['Org Position', 0]] as [$col, $req]): ?>
+            <li class="imp-col<?= $req ? ' req' : '' ?>"><?= e($col) ?></li>
+            <?php endforeach; ?>
+          </ul>
+          <p class="small text-muted mb-3">Columns with an orange dot are required.</p>
+          <label class="imp-drop" id="impDrop" for="masterlistFile">
+            <i class="bi bi-cloud-arrow-up"></i>
+            <span class="fw-semibold small text-navy" id="impName">Choose a CSV file or drop it here</span>
+            <span class="small text-muted" id="impHint">Only .csv files are accepted</span>
+            <input type="file" name="masterlist" id="masterlistFile" class="imp-input" accept=".csv,text/csv" required>
+          </label>
+          <div class="small text-danger mt-2 d-none" id="impError" role="alert"></div>
+        </div>
+        <div class="imp-foot">
+          <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-orange btn-sm" id="impSubmit" disabled><i class="bi bi-eye me-1"></i>Preview Import</button>
         </div>
       </form>
     </div>
   </div>
 </div>
-<?php require_once __DIR__ . '/../includes/footer.php'; ?>
+
+<script>
+(function () {
+  var modal = document.getElementById('importModal');
+  if (!modal) return;
+  var form = document.getElementById('importForm'),
+      input = document.getElementById('masterlistFile'),
+      drop = document.getElementById('impDrop'),
+      nameEl = document.getElementById('impName'),
+      hintEl = document.getElementById('impHint'),
+      errEl = document.getElementById('impError'),
+      submit = document.getElementById('impSubmit'),
+      defName = nameEl.textContent,
+      defHint = hintEl.textContent;
+
+  function size(b) {
+    if (b < 1024) return b + ' B';
+    if (b < 1048576) return (b / 1024).toFixed(1) + ' KB';
+    return (b / 1048576).toFixed(1) + ' MB';
+  }
+  function reset() {
+    input.value = '';
+    drop.classList.remove('has-file', 'is-over');
+    nameEl.textContent = defName;
+    hintEl.textContent = defHint;
+    errEl.classList.add('d-none');
+    submit.disabled = true;
+  }
+  function pick(file) {
+    if (!file) { reset(); return; }
+    if (!/\.csv$/i.test(file.name)) {
+      reset();
+      errEl.textContent = 'Only .csv files are accepted.';
+      errEl.classList.remove('d-none');
+      return;
+    }
+    errEl.classList.add('d-none');
+    nameEl.textContent = file.name;
+    hintEl.textContent = size(file.size) + ' · click to change';
+    drop.classList.add('has-file');
+    submit.disabled = false;
+  }
+
+  input.addEventListener('change', function () { pick(input.files[0]); });
+  ['dragenter', 'dragover'].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('is-over'); });
+  });
+  drop.addEventListener('dragleave', function () { drop.classList.remove('is-over'); });
+  drop.addEventListener('drop', function (e) {
+    e.preventDefault();
+    drop.classList.remove('is-over');
+    var f = e.dataTransfer && e.dataTransfer.files[0];
+    if (f && /\.csv$/i.test(f.name)) input.files = e.dataTransfer.files;
+    pick(f);
+  });
+  form.addEventListener('submit', function () {
+    submit.disabled = true;
+    submit.innerHTML = '<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Reading file';
+  });
+  modal.addEventListener('hidden.bs.modal', reset);
+  reset();
+})();
+</script>
+<?php require_once __DIR__ . '/../src/footer.php'; ?>

@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/includes/auth.php';
+require_once __DIR__ . '/src/auth.php';
 require_login();
 
 function notif_icon($icon): string {
@@ -12,6 +12,7 @@ function notif_icon($icon): string {
 function notif_target_accessible(?string $link): bool {
     if (!$link) return true;
     if (($_SESSION['role'] ?? '') !== 'student') return true;
+    if (strpos(ltrim((string)parse_url($link, PHP_URL_PATH), '/'), 'messages/') === 0) return true;
     $file = basename(parse_url($link, PHP_URL_PATH) ?: '');
     if ($file === 'students/view.php') {
         parse_str(parse_url($link, PHP_URL_QUERY) ?: '', $q);
@@ -77,21 +78,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'read_
                    SELECT n.id, ? FROM notifications n
                    WHERE (n.target_user = ?) OR (n.target_user IS NULL AND (n.target_role IS NULL OR n.target_role = ?))")
        ->execute([$uid, $uid, $role]);
+    if (($_POST['ajax'] ?? '') === '1' || strtolower($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'xmlhttprequest') {
+        header('Content-Type: application/json');
+        echo json_encode(['ok' => true]);
+        exit;
+    }
     flash('success', 'All notifications marked as read.');
     redirect(u('notifications.php'));
 }
 
- $list = my_notifications(50);
+ $perPage = 15;
+ $notifTotal = my_notification_total();
+ $list = my_notifications($perPage, page_offset($perPage));
  $unreadCount = my_unread_count();
  $page_title = 'Notifications';
-require_once __DIR__ . '/includes/header.php';
+require_once __DIR__ . '/src/header.php';
 ?>
 <div class="card section-card">
   <div class="card-header d-flex align-items-center gap-2">
     <i class="bi bi-bell-fill notif-free-icon"></i>
     <div>
       <div class="fw-bold text-navy">Notifications</div>
-      <div class="xsmall text-muted"><?= count($list) ?> item(s) &middot; <span id="notifUnreadCount"><?= $unreadCount ?></span> unread</div>
+      <div class="xsmall text-muted"><?= $notifTotal ?> item(s) &middot; <span id="notifUnreadCount"><?= $unreadCount ?></span> unread</div>
     </div>
     <?php if ($unreadCount): ?>
     <form method="post" class="ms-auto">
@@ -125,6 +133,7 @@ require_once __DIR__ . '/includes/header.php';
       <i class="bi bi-chevron-right text-orange mt-1"></i>
     </a>
     <?php endforeach; ?>
+    <div class="mt-3"><?= pagination($notifTotal, $perPage, page_num()) ?></div>
   </div>
 </div>
 <script>
@@ -141,4 +150,4 @@ document.querySelectorAll('.notif-item[data-unread="1"]').forEach(function (el) 
   });
 });
 </script>
-<?php require_once __DIR__ . '/includes/footer.php'; ?>
+<?php require_once __DIR__ . '/src/footer.php'; ?>

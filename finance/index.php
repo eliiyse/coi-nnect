@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../src/auth.php';
 require_permission('finance.view');
 
  $all = finance_totals();
@@ -47,7 +47,7 @@ add_chart('chStat', ['type'=>'pie','data'=>['labels'=>array_column($statuses,'st
     'options'=>['responsive'=>true,'maintainAspectRatio'=>false,'plugins'=>['legend'=>['position'=>'right']]]]);
 
  $page_title = 'Financial Dashboard';
-require_once __DIR__ . '/../includes/header.php';
+require_once __DIR__ . '/../src/header.php';
 ?>
 <div class="row g-3 mb-4">
   <div class="col-12 col-xl-5">
@@ -135,4 +135,4 @@ require_once __DIR__ . '/../includes/header.php';
     <div class="card-header"><i class="bi bi-pie-chart me-2 text-orange"></i><strong>Transaction Status</strong></div>
     <div class="card-body chart-box"><canvas id="chStat"></canvas></div></div></div>
 </div>
-<?php require_once __DIR__ . '/../includes/footer.php'; ?>
+<?php require_once __DIR__ . '/../src/footer.php'; ?>

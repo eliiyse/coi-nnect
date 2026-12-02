@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../src/auth.php';
 require_permission('students.manage');
 
  $OFFICER_TITLES = ['President', 'Vice President', 'Secretary', 'Treasurer', 'Auditor',
@@ -76,7 +76,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
  $students = rows("SELECT id, student_id, first_name, last_name FROM students WHERE status = 'Active' ORDER BY last_name, first_name");
  $page_title = 'Organization Positions';
-require_once __DIR__ . '/../includes/header.php';
+require_once __DIR__ . '/../src/header.php';
 ?>
 
 <div class="card section-card mb-3"><div class="card-body py-2">
@@ -176,4 +176,4 @@ require_once __DIR__ . '/../includes/header.php';
     </tbody>
   </table></div>
 </div>
-<?php require_once __DIR__ . '/../includes/footer.php'; ?>
+<?php require_once __DIR__ . '/../src/footer.php'; ?>

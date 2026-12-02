@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../src/auth.php';
 require_permission('compliance.manage');
 
 $templates = rows("SELECT t.id, t.template_name, t.doc_type, v.version_number, v.body_template
@@ -96,7 +96,7 @@ $tabs = [
 ];
 
 $page_title = 'Create Document';
-require_once __DIR__ . '/../includes/header.php';
+require_once __DIR__ . '/../src/header.php';
 ?>
 <link href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css" rel="stylesheet">
 <style><?= paper_css($paperKey) ?>
@@ -663,4 +663,4 @@ require_once __DIR__ . '/../includes/header.php';
 })();
 </script>
 <?php endif; ?>
-<?php require_once __DIR__ . '/../includes/footer.php'; ?>
+<?php require_once __DIR__ . '/../src/footer.php'; ?>

@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../src/auth.php';
 require_permission('audit.view');
 
  $cards = [
@@ -17,7 +17,7 @@ add_chart('chAuditStat', ['type'=>'doughnut','data'=>['labels'=>array_column($st
                    JOIN financial_transactions t ON t.id=v.transaction_id LEFT JOIN users u ON u.id=v.user_id
                    ORDER BY v.created_at DESC LIMIT 10");
  $page_title = 'Audit Dashboard';
-require_once __DIR__ . '/../includes/header.php';
+require_once __DIR__ . '/../src/header.php';
 ?>
 <div class="row g-3 mb-4">
   <?php foreach ($cards as [$label, $value, $icon, $href]): ?>
@@ -55,4 +55,4 @@ require_once __DIR__ . '/../includes/header.php';
     <?php endforeach; ?></tbody>
   </table></div>
 </div>
-<?php require_once __DIR__ . '/../includes/footer.php'; ?>
+<?php require_once __DIR__ . '/../src/footer.php'; ?>
