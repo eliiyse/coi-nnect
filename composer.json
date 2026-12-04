@@ -1,0 +1,32 @@
+{
+    "name": "pcu-comsoc/coi-nnect",
+    "description": "COI-Nnect - student-organization management system (attendance, finance, compliance, audit) for the PCU-D Computer Society.",
+    "type": "project",
+    "license": "proprietary",
+    "require": {
+        "php": ">=8.0",
+        "ext-pdo": "*",
+        "ext-pdo_mysql": "*",
+        "ext-mbstring": "*",
+        "ext-fileinfo": "*",
+        "ext-gd": "*",
+        "ext-dom": "*",
+        "ext-openssl": "*"
+    },
+    "require-dev": {
+        "ext-pdo_sqlite": "*"
+    },
+    "autoload": {
+        "files": ["src/env.php"]
+    },
+    "scripts": {
+        "setup-db": "php scripts/setup_db.php --seed",
+        "check": "php scripts/check.php",
+        "test": "php tests/run.php",
+        "serve": "php -S localhost:8000 -t public",
+        "ci": ["@check", "@test"]
+    },
+    "config": {
+        "sort-packages": true
+    }
+}
