@@ -1,0 +1,32 @@
+# Secrets and local configuration
+.env
+
+# Logs
+*.log
+error_log
+
+# Editor / OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+vendor/
+node_modules/
+
+# Runtime data (kept out of git; folders are preserved by the placeholder files)
+storage/backups/*
+!storage/backups/.htaccess
+!storage/backups/index.html
+storage/logs/*
+!storage/logs/.gitkeep
+storage/messages/*
+!storage/messages/.htaccess
+!storage/messages/index.html
+
+# Personal uploads (profile photos, receipts)
+public/assets/uploads/profile/*
+!public/assets/uploads/profile/.gitkeep
+public/assets/uploads/receipts/*
+!public/assets/uploads/receipts/.gitkeep
+public/assets/uploads/events/*
+!public/assets/uploads/events/.gitkeep
