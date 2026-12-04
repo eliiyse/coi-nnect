@@ -1,0 +1,13 @@
+# Web root (public/). Keep directory listings off and block sensitive file types.
+Options -Indexes
+
+<IfModule mod_authz_core.c>
+<FilesMatch "^(\.env.*|\.git.*|composer\.(json|lock)|.*\.(sql|md|log|key|bak))$">
+Require all denied
+</FilesMatch>
+</IfModule>
+<IfModule !mod_authz_core.c>
+<FilesMatch "^(\.env.*|\.git.*|composer\.(json|lock)|.*\.(sql|md|log|key|bak))$">
+Deny from all
+</FilesMatch>
+</IfModule>
